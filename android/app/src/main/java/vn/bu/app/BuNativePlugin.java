@@ -12,17 +12,11 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.security.keystore.KeyProperties;
 import android.speech.tts.TextToSpeech;
 import android.util.Base64;
 import android.view.WindowManager;
 
-import androidx.annotation.NonNull;
-import androidx.biometric.BiometricManager;
-import androidx.biometric.BiometricPrompt;
-import androidx.core.content.ContextCompat;
-import androidx.fragment.app.FragmentActivity;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -45,17 +39,22 @@ import javax.crypto.spec.GCMParameterSpec;
 /**
  * Cầu nối gốc của Bự:
  *  - Cảm biến tiệm cận (proximity sensor) để đếm chống đẩy khi máy đặt dưới đất.
- *  - Khoá vân tay: BiometricPrompt + khoá AES trong Android Keystore (chip bảo mật).
- *    Vân tay KHÔNG BAO GIỜ rời máy; ứng dụng chỉ nhận "khoá Keystore đã được phép giải mã".
+ *  - Cảm biến ánh sáng (đo liên tục) để đếm khi máy đặt trước mặt.
+ *  - Khoá máy: khoá dữ liệu được bọc bởi Android Keystore, không cần PIN/vân tay.
  *  - Đọc số rep bằng giọng nói tiếng Việt (TextToSpeech), giữ màn hình sáng, lưu tệp sao lưu.
  */
 @CapacitorPlugin(name = "BuNative")
 public class BuNativePlugin extends Plugin implements SensorEventListener {
-    private static final String KEY_ALIAS = "bu_bio_key_v1";
-    private static final String PREFS = "bu_bio";
 
     private SensorManager sm;
-    private Sensor prox;
+    private Sensor prox, light;
+    private final SensorEventListener lightL = new SensorEventListener() {
+        @Override public void onSensorChanged(SensorEvent e) {
+            JSObject r = new JSObject(); r.put("lux", e.values[0]); r.put("t", System.currentTimeMillis());
+            notifyListeners("light", r);
+        }
+        @Override public void onAccuracyChanged(Sensor s, int a) { }
+    };
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private int ttsLang = TextToSpeech.LANG_NOT_SUPPORTED;
@@ -63,7 +62,7 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
     @Override
     public void load() {
         sm = (SensorManager) getContext().getSystemService(Context.SENSOR_SERVICE);
-        if (sm != null) prox = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY);
+        if (sm != null) { prox = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY); light = sm.getDefaultSensor(Sensor.TYPE_LIGHT); }
         tts = new TextToSpeech(getContext(), status -> {
             ttsReady = status == TextToSpeech.SUCCESS;
             if (ttsReady) ttsLang = tts.setLanguage(new Locale("vi", "VN"));
@@ -72,7 +71,7 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
 
     @Override
     protected void handleOnDestroy() {
-        if (sm != null) sm.unregisterListener(this);
+        if (sm != null) { sm.unregisterListener(this); sm.unregisterListener(lightL); }
         if (tts != null) tts.shutdown();
     }
 
@@ -83,6 +82,7 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         r.put("sdk", Build.VERSION.SDK_INT);
         r.put("model", Build.MANUFACTURER + " " + Build.MODEL);
         r.put("proximity", prox != null);
+        r.put("light", light != null);
         if (prox != null) { r.put("proxName", prox.getName()); r.put("proxMax", prox.getMaximumRange()); }
         r.put("ttsReady", ttsReady);
         r.put("ttsVi", ttsLang >= TextToSpeech.LANG_AVAILABLE);
@@ -108,6 +108,23 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         call.resolve();
     }
 
+    // ---------- Cảm biến ánh sáng (đo liên tục, nhạy hơn tiệm cận khi máy đặt trước mặt) ----------
+    @PluginMethod
+    public void startLight(PluginCall call) {
+        JSObject r = new JSObject();
+        if (light == null || sm == null) { r.put("available", false); call.resolve(r); return; }
+        sm.unregisterListener(lightL);
+        sm.registerListener(lightL, light, SensorManager.SENSOR_DELAY_FASTEST);
+        r.put("available", true); r.put("name", light.getName()); r.put("max", light.getMaximumRange());
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void stopLight(PluginCall call) {
+        if (sm != null) sm.unregisterListener(lightL);
+        call.resolve();
+    }
+
     @Override
     public void onSensorChanged(SensorEvent e) {
         if (e.sensor.getType() != Sensor.TYPE_PROXIMITY) return;
@@ -130,9 +147,33 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         JSObject r = new JSObject();
         if (!ttsReady || tts == null) { r.put("ok", false); call.resolve(r); return; }
         tts.setSpeechRate(call.getFloat("rate", 1.05f));
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bu");
+        tts.setPitch(call.getFloat("pitch", 1.0f));
+        String vn = call.getString("voice", "");
+        if (vn != null && !vn.isEmpty() && tts.getVoices() != null) {
+            for (android.speech.tts.Voice v : tts.getVoices()) if (v.getName().equals(vn)) { tts.setVoice(v); break; }
+        } else if (ttsReady) tts.setLanguage(new Locale("vi", "VN"));
+        android.os.Bundle params = new android.os.Bundle();
+        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, call.getFloat("volume", 1f))));
+        tts.speak(text, call.getBoolean("queue", false) ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH, params, "bu");
         r.put("ok", true);
         r.put("vi", ttsLang >= TextToSpeech.LANG_AVAILABLE);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void voices(PluginCall call) {
+        com.getcapacitor.JSArray arr = new com.getcapacitor.JSArray();
+        if (ttsReady && tts.getVoices() != null) {
+            for (android.speech.tts.Voice v : tts.getVoices()) {
+                if (!"vi".equals(v.getLocale().getLanguage())) continue;
+                JSObject o = new JSObject();
+                o.put("name", v.getName());
+                o.put("network", v.isNetworkConnectionRequired());
+                o.put("installed", !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
+                arr.put(o);
+            }
+        }
+        JSObject r = new JSObject(); r.put("voices", arr); r.put("ready", ttsReady); r.put("engine", tts != null ? tts.getDefaultEngine() : "");
         call.resolve(r);
     }
 
@@ -194,128 +235,49 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         try { nm.notify(1, b.build()); call.resolve(); } catch (SecurityException e) { call.reject("Chưa cho phép thông báo"); }
     }
 
-    // ---------- Vân tay: BiometricPrompt + Android Keystore ----------
-    private SharedPreferences prefs() { return getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    // ---------- Khoá máy (không cần PIN/vân tay) ----------
+    // Khoá dữ liệu 256-bit ngẫu nhiên, được mã hoá bằng khoá AES trong Android Keystore (không xuất ra được).
+    private static final String DEV_ALIAS = "bu_device_key_v1";
+    private static final String DEV_PREFS = "bu_dev";
 
-    @PluginMethod
-    public void bioStatus(PluginCall call) {
-        int s = BiometricManager.from(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
-        JSObject r = new JSObject();
-        r.put("available", s == BiometricManager.BIOMETRIC_SUCCESS);
-        r.put("code", s);
-        r.put("enrolled", prefs().contains("ct"));
-        call.resolve(r);
-    }
-
-    private SecretKey getOrCreateKey(boolean create) throws Exception {
+    private SecretKey deviceWrapKey() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
-        if (ks.containsAlias(KEY_ALIAS)) return (SecretKey) ks.getKey(KEY_ALIAS, null);
-        if (!create) return null;
-        KeyGenParameterSpec.Builder b = new KeyGenParameterSpec.Builder(KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+        if (ks.containsAlias(DEV_ALIAS)) return (SecretKey) ks.getKey(DEV_ALIAS, null);
+        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        kg.init(new KeyGenParameterSpec.Builder(DEV_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
-                .setUserAuthenticationRequired(true)
-                // thêm/xoá vân tay trong Cài đặt máy => khoá tự vô hiệu, phải bật lại bằng PIN
-                .setInvalidatedByBiometricEnrollment(true);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            b.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG);
-        }
-        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        kg.init(b.build());
+                .build());
         return kg.generateKey();
     }
 
-    private void deleteKey() {
-        try { KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null); ks.deleteEntry(KEY_ALIAS); } catch (Exception ignored) { }
-        prefs().edit().clear().apply();
-    }
-
-    private interface CipherDone { void run(Cipher c) throws Exception; }
-
-    private void prompt(PluginCall call, Cipher cipher, String subtitle, CipherDone done) {
-        FragmentActivity act = getActivity();
-        act.runOnUiThread(() -> {
-            BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
-                    .setTitle("Bự")
-                    .setSubtitle(subtitle)
-                    .setNegativeButtonText("Dùng mã PIN")
-                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                    .setConfirmationRequired(false)
-                    .build();
-            BiometricPrompt bp = new BiometricPrompt(act, ContextCompat.getMainExecutor(act), new BiometricPrompt.AuthenticationCallback() {
-                @Override
-                public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
-                    try {
-                        BiometricPrompt.CryptoObject co = result.getCryptoObject();
-                        if (co == null || co.getCipher() == null) { call.reject("Thiếu khoá mã hoá", "NO_CRYPTO"); return; }
-                        done.run(co.getCipher());
-                    } catch (Exception e) { call.reject("Lỗi giải mã: " + e.getMessage(), "CRYPTO"); }
-                }
-                @Override
-                public void onAuthenticationError(int code, @NonNull CharSequence msg) {
-                    call.reject(msg.toString(), "CANCEL_" + code);
-                }
-            });
-            bp.authenticate(info, new BiometricPrompt.CryptoObject(cipher));
-        });
-    }
-
-    /** Bật vân tay: mã hoá khoá dữ liệu (DEK) bằng khoá Keystore, chỉ mở được sau khi quét vân tay. */
     @PluginMethod
-    public void bioEnroll(PluginCall call) {
-        String secretB64 = call.getString("secret");
-        if (secretB64 == null) { call.reject("Thiếu dữ liệu"); return; }
+    public void deviceKey(PluginCall call) {
         try {
-            deleteKey();
-            SecretKey key = getOrCreateKey(true);
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.ENCRYPT_MODE, key);
-            byte[] secret = Base64.decode(secretB64, Base64.NO_WRAP);
-            prompt(call, c, "Quét vân tay để bật mở khoá nhanh", cipher -> {
-                byte[] ct = cipher.doFinal(secret);
-                java.util.Arrays.fill(secret, (byte) 0);
-                prefs().edit()
-                        .putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
-                        .putString("ct", Base64.encodeToString(ct, Base64.NO_WRAP))
-                        .apply();
-                call.resolve();
-            });
+            SharedPreferences sp = getContext().getSharedPreferences(DEV_PREFS, Context.MODE_PRIVATE);
+            SecretKey wk = deviceWrapKey();
+            byte[] raw;
+            if (sp.contains("ct")) {
+                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(Cipher.DECRYPT_MODE, wk, new GCMParameterSpec(128, Base64.decode(sp.getString("iv", ""), Base64.NO_WRAP)));
+                raw = c.doFinal(Base64.decode(sp.getString("ct", ""), Base64.NO_WRAP));
+            } else {
+                raw = new byte[32];
+                new java.security.SecureRandom().nextBytes(raw);
+                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(Cipher.ENCRYPT_MODE, wk);
+                byte[] ct = c.doFinal(raw);
+                sp.edit().putString("iv", Base64.encodeToString(c.getIV(), Base64.NO_WRAP))
+                        .putString("ct", Base64.encodeToString(ct, Base64.NO_WRAP)).commit();
+            }
+            JSObject r = new JSObject();
+            r.put("key", Base64.encodeToString(raw, Base64.NO_WRAP));
+            java.util.Arrays.fill(raw, (byte) 0);
+            call.resolve(r);
         } catch (Exception e) {
-            call.reject("Không bật được vân tay: " + e.getMessage());
+            call.reject("Không mở được khoá máy: " + e.getMessage());
         }
-    }
-
-    /** Mở khoá: quét vân tay để Keystore giải mã DEK. */
-    @PluginMethod
-    public void bioUnlock(PluginCall call) {
-        String iv = prefs().getString("iv", null), ct = prefs().getString("ct", null);
-        if (iv == null || ct == null) { call.reject("Chưa bật vân tay", "NOT_ENROLLED"); return; }
-        try {
-            SecretKey key = getOrCreateKey(false);
-            if (key == null) { deleteKey(); call.reject("Khoá vân tay không còn", "INVALIDATED"); return; }
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
-            prompt(call, c, "Quét vân tay để mở khoá", cipher -> {
-                byte[] pt = cipher.doFinal(Base64.decode(ct, Base64.NO_WRAP));
-                JSObject r = new JSObject();
-                r.put("secret", Base64.encodeToString(pt, Base64.NO_WRAP));
-                java.util.Arrays.fill(pt, (byte) 0);
-                call.resolve(r);
-            });
-        } catch (KeyPermanentlyInvalidatedException e) {
-            deleteKey();
-            call.reject("Vân tay trên máy đã thay đổi. Hãy mở bằng PIN rồi bật lại vân tay.", "INVALIDATED");
-        } catch (Exception e) {
-            call.reject("Không mở được: " + e.getMessage());
-        }
-    }
-
-    @PluginMethod
-    public void bioRemove(PluginCall call) {
-        deleteKey();
-        call.resolve();
     }
 }

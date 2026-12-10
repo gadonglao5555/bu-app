@@ -37,20 +37,18 @@
         </provider>
     </application>
 
-    <!-- Quyền: camera (đếm bằng AI/độ sáng), GPS (chạy bộ), rung, vân tay -->
+    <!-- Quyền: camera (đếm bằng AI/độ sáng), GPS (chạy bộ), rung, thông báo -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false" />
-    <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
 
     <queries>
         <intent>

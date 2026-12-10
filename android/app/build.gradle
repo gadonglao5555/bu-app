@@ -39,7 +39,7 @@ android {
     buildTypes {
         release {
             def ks = System.getenv("BU_KEYSTORE_FILE")
-            signingConfig (ks && new File(ks).exists()) ? signingConfigs.release : signingConfigs.debug
+            signingConfig = (ks && new File(ks).exists()) ? signingConfigs.release : signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

@@ -2,6 +2,7 @@
 // được bọc (wrap) bằng khoá sinh từ mã PIN qua PBKDF2-SHA256 600.000 vòng (mức OWASP khuyến nghị).
 // Vân tay/khuôn mặt: dùng WebAuthn — dữ liệu sinh trắc học KHÔNG BAO GIỜ rời chip bảo mật của máy;
 // ứng dụng chỉ nhận chữ ký "đã xác thực". Sao lưu = tệp mã hoá bằng mật khẩu riêng, không chứa khoá sinh trắc.
+import { N } from './native.js';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const ITER = 600000;
 const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
@@ -59,13 +60,26 @@ export async function changePin(oldPin, newPin) {
   await put('meta', { ...m, salt: b64(salt), iv: b64(iv), wrapped: b64(wrapped) });
 }
 
-// Sinh trắc học qua WebAuthn (passkey nền tảng). Khoá dữ liệu cho mở nhanh được lưu dạng
-// CryptoKey không xuất được (non-extractable) trong IndexedDB của máy này — không thể sao chép ra ngoài.
+// Sinh trắc học.
+// • Trong APK: BiometricPrompt + khoá AES-256-GCM trong Android Keystore (chip bảo mật). Khoá dữ liệu (DEK)
+//   được mã hoá bằng khoá Keystore; chỉ giải mã được ngay sau khi quét đúng vân tay. Thêm/xoá vân tay trong
+//   Cài đặt máy sẽ làm khoá vô hiệu (phải bật lại bằng PIN). Vân tay không bao giờ rời chip bảo mật.
+// • Trên web: WebAuthn (passkey nền tảng), bản sao DEK không xuất được (non-extractable) trong IndexedDB.
+export const bioNeedsPin = () => !!N;
 export const bioAvailable = async () => {
+  if (N) { try { return !!(await N.bioStatus()).available; } catch { return false; } }
   try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch { return false; }
 };
-export async function bioEnroll() {
+export async function bioEnroll(pin) {
   if (!DEK) throw new Error('Cần mở khoá trước');
+  if (N) {
+    const m = await get('meta'); let raw;
+    try { const k = await kek(String(pin || ''), unb64(m.salt));
+      const ext = await crypto.subtle.unwrapKey('raw', unb64(m.wrapped), k, { name: 'AES-GCM', iv: unb64(m.iv) }, 'AES-GCM', true, ['encrypt', 'decrypt']);
+      raw = new Uint8Array(await crypto.subtle.exportKey('raw', ext)); } catch { throw new Error('PIN không đúng'); }
+    try { await N.bioEnroll({ secret: b64(raw) }); } finally { raw.fill(0); }
+    m.bio = 'android-keystore'; await put('meta', m); await del('bioKey'); return true;
+  }
   const cred = await navigator.credentials.create({ publicKey: {
     challenge: rnd(32), rp: { name: 'Bự' }, user: { id: rnd(16), name: 'bu-local', displayName: 'Bự' },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
@@ -77,12 +91,24 @@ export async function bioEnroll() {
 }
 export async function bioUnlock() {
   const m = await get('meta'); if (!m || !m.bio) return false;
+  if (N) {
+    let r; try { r = await N.bioUnlock(); } catch (e) {
+      if (e && e.code === 'INVALIDATED') { delete m.bio; await put('meta', m); }
+      if (e && String(e.code || '').startsWith('CANCEL_')) return false; throw e; }
+    const raw = unb64(r.secret);
+    try { DEK = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']); } finally { raw.fill(0); }
+    return true;
+  }
   const a = await navigator.credentials.get({ publicKey: { challenge: rnd(32), allowCredentials: [{ type: 'public-key', id: unb64(m.bio) }], userVerification: 'required', timeout: 60000 } });
   if (!a || !(a.response.authenticatorData && (new Uint8Array(a.response.authenticatorData)[32] & 0x04))) return false; // cờ UV = người dùng đã xác minh
   const k = await get('bioKey'); if (!k) return false; DEK = k; return true;
 }
-export const bioEnrolled = async () => !!((await get('meta')) || {}).bio;
-export async function bioRemove() { const m = await get('meta'); delete m.bio; await put('meta', m); await del('bioKey'); }
+export const bioEnrolled = async () => {
+  const m = (await get('meta')) || {}; if (!m.bio) return false;
+  if (N) { try { return !!(await N.bioStatus()).enrolled; } catch { return false; } }
+  return true;
+};
+export async function bioRemove() { const m = await get('meta'); delete m.bio; await put('meta', m); await del('bioKey'); if (N) try { await N.bioRemove(); } catch {} }
 
 export async function load() {
   const b = await get('vault'); if (!b) return null;
@@ -107,4 +133,4 @@ export async function importBackup(text, pass) {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(j.iv) }, k, unb64(j.ct));
   return JSON.parse(dec.decode(pt));
 }
-export async function wipe() { for (const k of ['meta', 'vault', 'bioKey']) await del(k); DEK = null; }
+export async function wipe() { for (const k of ['meta', 'vault', 'bioKey']) await del(k); DEK = null; if (N) try { await N.bioRemove(); } catch {} }

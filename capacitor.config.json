@@ -1,0 +1,10 @@
+{
+  "appId": "vn.bu.app",
+  "appName": "Bự",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

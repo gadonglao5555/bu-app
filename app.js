@@ -1,6 +1,7 @@
 import * as V from './store.js';
 import { EX, exName, PROGRAMS, NOTES40 } from './data.js';
 import * as P from './pose.js';
+import { N, isNative } from './native.js';
 const { loadPose, makeCounter, detect, draw, EXERCISES } = P;
 {
 const $ = s => document.querySelector(s);
@@ -33,7 +34,9 @@ const toast = m => { const t = document.createElement('div'); t.className = 'toa
 
 // ---------- Giọng nói & âm báo ----------
 function say(text) {
-  if (!D?.settings.voice || !('speechSynthesis' in window)) return;
+  if (!D?.settings.voice) return;
+  if (N) { N.speak({ text, rate: 1.05 }).catch(() => {}); return; }
+  if (!('speechSynthesis' in window)) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'vi-VN'; u.rate = 1.05;
     const vi = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('vi')); if (vi) u.voice = vi; speechSynthesis.speak(u); } catch {}
 }
@@ -181,22 +184,23 @@ function exChips() { return `<div class="chips" id="exc" role="group" aria-label
 function aiHistory() { return `<h2>Lịch sử</h2><div class="card list">${D.sessions.slice(-10).reverse().map(s => `<div class="it"><div class="grow"><b>${h(EXERCISES[s.type].n)}</b><br><span class="sm mut">${s.type === 'hang' ? 'Treo ' + fmtDur(s.secs) : `${s.reps} rep${s.bad ? ' · ' + s.bad + ' rep lỗi' : ''}${s.score != null ? ' · điểm ' + s.score : ''}${s.src === 'dist' ? ' · đếm khoảng cách' : s.src === 'touch' ? ' · chạm màn hình' : ''}`}${Object.entries(s.faults || {}).map(([k, v]) => ` · ${h(k)} ×${v}`).join('')}</span></div><span class="sm mut">${h(fmtT(s.t))}</span></div>`).join('') || '<p class="mut">Chưa có.</p>'}</div>`; }
 function vSimple() {
   const dist = cam.mode === 'dist';
-  return `<div class="card sm" style="margin-top:10px"><b>Cách đặt máy:</b> ${dist ? 'đặt điện thoại <b>nằm ngửa dưới sàn, ngay dưới mặt/ngực</b>, màn hình và camera trước hướng lên người bạn. Khi bạn hạ người xuống, người che dần camera, máy đo độ tối để biết khoảng cách và tự đếm. Cần phòng đủ sáng; không cần AI, không lưu hình.' : 'đặt điện thoại nằm ngửa dưới sàn, ngay dưới cằm. Mỗi lần hạ người, chạm nhẹ <b>cằm hoặc mũi</b> vào màn hình là được tính 1 rep — chắc chắn đủ sâu.'}</div>
+  return `<div class="card sm" style="margin-top:10px"><b>Cách đặt máy:</b> ${dist ? 'đặt điện thoại <b>nằm ngửa dưới sàn, ngay dưới mặt/ngực</b>, màn hình và camera trước hướng lên người bạn. Khi bạn hạ người xuống, người che dần camera, máy đo độ tối để biết khoảng cách và tự đếm. ' + (isNative ? 'Trong app, máy dùng <b>cảm biến tiệm cận</b> thật (cạnh loa thoại, mép trên): hạ ngực xuống sát máy là tính. ' : '') + 'Cần phòng đủ sáng; không cần AI, không lưu hình.' : 'đặt điện thoại nằm ngửa dưới sàn, ngay dưới cằm. Mỗi lần hạ người, chạm nhẹ <b>cằm hoặc mũi</b> vào màn hình là được tính 1 rep — chắc chắn đủ sâu.'}</div>
   <div class="stage" id="stage" style="aspect-ratio:auto;height:52vh;background:var(--ink)"><video id="vid" playsinline muted style="display:none"></video>
    <div class="hud" style="grid-template-rows:auto 1fr auto"><div class="t"><span id="hs">${dist ? 'Khoảng cách' : 'Chạm để đếm'}</span><span id="hb"></span></div><div class="n" id="hn">0</div>
    <div style="padding:0 16px 16px">${dist ? '<div class="meter" style="height:16px;background:#fff3"><i id="hmeter" style="width:0%;background:#fff"></i></div>' : ''}<div class="m" id="hm" style="padding:8px 0 0"></div></div></div>
    <button id="tz" aria-label="Chạm để đếm" style="position:absolute;inset:0;opacity:0;${dist ? 'display:none' : ''}"></button></div>
   <div class="row"><button class="btn pri grow" id="go">Bắt đầu</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>
   <p class="sm mut" id="st">${dist ? 'Lần hạ người đầu tiên dùng để tự hiệu chỉnh. Hạ thấp tới khi ngực gần sàn thì mới được tính.' : 'Màn hình sẽ luôn sáng trong khi tập.'}</p>
-  <p class="note">Cảm biến tiệm cận thật (proximity sensor) của điện thoại không đọc được từ trình duyệt Chrome; bản app gốc sau này sẽ dùng nó. Bản web dùng camera trước để đo độ che sáng thay thế.</p>`;
+  ${isNative ? '<p class="note">Bản app dùng cảm biến tiệm cận (proximity sensor). Nếu máy không có cảm biến, app tự chuyển sang đo độ che sáng bằng camera trước.</p>' : '<p class="note">Cảm biến tiệm cận thật (proximity sensor) của điện thoại không đọc được từ trình duyệt Chrome; hãy cài bản app Android (APK) để dùng. Bản web dùng camera trước để đo độ che sáng thay thế.</p>'}`;
 }
 let wl = null;
-async function wake(on) { try { if (on && 'wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); else if (!on && wl) { await wl.release(); wl = null; } } catch {} }
+async function wake(on) { if (N) { N.keepAwake({ on: !!on }).catch(() => {}); return; } try { if (on && 'wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); else if (!on && wl) { await wl.release(); wl = null; } } catch {} }
 function simpleCounter() { const S = { reps: 0, msg: '' }; return { state: S, result: () => ({ type: 'pushup', reps: S.reps, bad: 0, secs: 0, score: null, faults: {} }) }; }
 function simpleRep() { const S = cam.counter.state; S.reps++; const n = $('#hn'); if (n) { n.textContent = S.reps; n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop'); } beep(990, 90); buzz(40); say(String(S.reps)); }
 async function startSimple() {
   cam.counter = simpleCounter(); cam.t0 = Date.now(); cam.src = cam.mode; $('#go').disabled = true; $('#stop').disabled = false; wake(true);
   if (cam.mode === 'touch') { cam.on = true; let last = 0; $('#tz').onpointerdown = e => { e.preventDefault(); const t = Date.now(); if (t - last < 450) return; last = t; simpleRep(); }; $('#hm').textContent = 'Chạm cằm vào màn hình mỗi lần xuống'; say('Bắt đầu'); return; }
+  if (N && cam.mode === 'dist' && await startProximity()) return;
   if (!navigator.mediaDevices?.getUserMedia) return toast('Trình duyệt không hỗ trợ camera');
   try { cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 }, frameRate: { ideal: 30 } }, audio: false }); }
   catch (e) { $('#st').textContent = 'Không mở được camera (' + e.name + ').' + (inFrame ? ' Khung xem trước chặn camera, hãy dùng chế độ Chạm cằm.' : ' Hãy cho phép quyền camera.'); $('#go').disabled = false; return; }
@@ -224,6 +228,27 @@ async function startSimple() {
     cam.raf = requestAnimationFrame(loop);
   };
   loop();
+}
+// Đếm bằng cảm biến tiệm cận thật (chỉ trong APK). Máy nằm ngửa dưới ngực; cảm biến nằm cạnh loa thoại ở mép trên.
+// Ngực xuống gần (thường dưới ~5 cm, tuỳ máy) = "gần"; đẩy lên = "xa" → tính 1 rep.
+async function startProximity() {
+  let info; try { info = await N.startProximity(); } catch { return false; }
+  if (!info || !info.available) { toast('Máy không có cảm biến tiệm cận, dùng camera thay thế'); return false; }
+  const st = { near: false, last: 0, nearAt: 0 }; cam.on = true; say('Bắt đầu');
+  const m = $('#hm'), bar = $('#hmeter'), hs = $('#hs');
+  if (m) m.textContent = 'Vào tư thế chống đẩy, mép trên điện thoại ở dưới ngực';
+  if (hs) hs.textContent = 'Cảm biến tiệm cận' + (D.settings.diag !== false ? ` · ${info.name || ''} · tối đa ${info.max} cm` : '');
+  const sub = document.getElementById('st'); if (sub) sub.textContent = 'Hạ ngực xuống sát máy (khoảng 5 cm) rồi đẩy lên là được 1 rep. Không dùng camera.';
+  cam.prox = await N.addListener('proximity', e => {
+    if (!cam.on) return; const now = Date.now();
+    const bar2 = $('#hmeter'); if (bar2) bar2.style.width = e.near ? '100%' : '0%';
+    const mm = $('#hm');
+    if (e.near && !st.near) { st.near = true; st.nearAt = now; if (mm) mm.textContent = 'Lên!'; }
+    else if (!e.near && st.near) { st.near = false; if (now - st.last > 450 && now - st.nearAt > 120) { st.last = now; simpleRep(); } if (mm) mm.textContent = 'Xuống'; }
+    if (D.settings.diag !== false) { const h2 = $('#hs'); if (h2) h2.textContent = `Tiệm cận ${e.distance} / ${e.max} cm`; }
+  });
+  if (bar) bar.style.width = '0%';
+  return true;
 }
 function bAI() {
   bindChips('#exc .chip', v => { if (cam.on) return toast('Dừng bài hiện tại trước'); cam.type = v; render(); });
@@ -284,7 +309,7 @@ function hud(ev) {
   const hd = $('#hd'); if (hd) hd.textContent = D.settings.diag !== false ? `${cam.fps || 0} hình/giây · ${P.delegateUsed} · rõ ${Math.round(P.lastConf * 100)}%${S.dbg ? ' · ' + S.dbg : ''}` : '';
   m.textContent = S.msg || ''; m.className = 'm' + (S.msg && S.msg !== 'Tốt' && S.msg !== 'Đang treo' ? ' bad' : '');
 }
-function stopCam() { if (cam.on) wake(false); cam.on = false; cancelAnimationFrame(cam.raf); if (cam.stream) { cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null; } }
+function stopCam() { if (cam.prox) { cam.prox.remove().catch(() => {}); cam.prox = null; N.stopProximity().catch(() => {}); } if (cam.on) wake(false); cam.on = false; cancelAnimationFrame(cam.raf); if (cam.stream) { cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null; } }
 function finishCam(keep) {
   if (!cam.on) return; stopCam(); const v = $('#vid'); if (v) { v.pause(); if (v.src && v.src.startsWith('blob:')) URL.revokeObjectURL(v.src); }
   const r = cam.counter.result();
@@ -473,14 +498,16 @@ let remT = 0;
 function remindLoop() { clearInterval(remT); remT = setInterval(() => { if (!D) return; const d = new Date(), [hh, mm] = (D.goals.remind || '').split(':').map(Number); const k = dkey(d);
   if (d.getHours() === hh && d.getMinutes() === mm && D.lastRemind !== k) { D.lastRemind = k; save(); const left = D.goals.reps - todayReps();
     const msg = left > 0 ? `Hôm nay còn ${left} rep để đạt mục tiêu.` : 'Bạn đã đạt mục tiêu rep hôm nay!'; toast('Nhắc tập: ' + msg); say('Nhắc tập. ' + msg);
+    if (N) { N.notify({ title: 'Bự — nhắc tập', body: msg }).catch(() => {}); return; }
     try { if (Notification.permission === 'granted') new Notification('Bự — nhắc tập', { body: msg, icon: 'icon-192.png' }); } catch {} } }, 20000); }
 
 // ---------- Cài đặt ----------
 async function vSetAsync() {
   const ba = await V.bioAvailable(), be = await V.bioEnrolled(); const el = $('#bioBox'); if (!el) return;
-  el.innerHTML = !ba ? `<p class="sm mut">Máy hoặc trình duyệt này chưa cho dùng vân tay/khuôn mặt cho web${inFrame ? ' (khung xem trước chặn)' : ''}. PIN vẫn bảo vệ dữ liệu.</p>`
+  el.innerHTML = !ba ? `<p class="sm mut">Máy hoặc trình duyệt này ${isNative ? 'chưa có vân tay đủ mạnh (Class 3). Hãy thêm vân tay trong Cài đặt Android → Sinh trắc học và bảo mật.' : 'chưa cho dùng vân tay/khuôn mặt cho web' + (inFrame ? ' (khung xem trước chặn)' : '') + '.'} PIN vẫn bảo vệ dữ liệu.</p>`
     : be ? '<p class="sm">Đã bật mở khoá bằng sinh trắc học.</p><button class="btn" id="bioOff">Tắt vân tay / khuôn mặt</button>' : '<button class="btn pri" id="bioOn">Bật mở khoá bằng vân tay / khuôn mặt</button>';
-  const on = $('#bioOn'); if (on) on.onclick = async () => { try { await V.bioEnroll(); toast('Đã bật'); vSetAsync(); } catch (e) { toast('Không bật được: ' + e.message); } };
+  if (ba && !be && V.bioNeedsPin()) $('#bioOn').insertAdjacentHTML('beforebegin', '<label class="f">Nhập PIN để bật vân tay<input id="bpin" type="password" inputmode="numeric" autocomplete="current-password"></label>');
+  const on = $('#bioOn'); if (on) on.onclick = async () => { try { const bp = $('#bpin'); await V.bioEnroll(bp ? bp.value : undefined); if (bp) bp.value = ''; toast('Đã bật'); vSetAsync(); } catch (e) { toast('Không bật được: ' + e.message); } };
   const off = $('#bioOff'); if (off) off.onclick = async () => { await V.bioRemove(); toast('Đã tắt'); vSetAsync(); };
 }
 function vSet() {
@@ -493,7 +520,7 @@ function vSet() {
    <label class="f">Tuổi<input id="sa" inputmode="numeric" value="${s.profile.age}"></label><label class="f">Giới tính<select id="sx"><option ${s.profile.sex === 'Nam' ? 'selected' : ''}>Nam</option><option ${s.profile.sex === 'Nữ' ? 'selected' : ''}>Nữ</option></select></label></div>
   <h2>Bảo mật</h2>
   <div class="card"><div id="bioBox"><p class="sm mut">Đang kiểm tra…</p></div>
-   <p class="sm mut">Vân tay/khuôn mặt chỉ được kiểm tra bởi chip bảo mật của điện thoại (chuẩn WebAuthn). Ứng dụng không bao giờ nhận, lưu hay gửi dữ liệu sinh trắc học; chúng không nằm trong tệp sao lưu.</p>
+   <p class="sm mut">${isNative ? 'Vân tay chỉ được kiểm tra bởi chip bảo mật của điện thoại (BiometricPrompt + Android Keystore). Nhận diện khuôn mặt/mống mắt của Note 9 không đủ an toàn để mở khoá mã hoá nên chỉ dùng vân tay.' : 'Vân tay/khuôn mặt chỉ được kiểm tra bởi chip bảo mật của điện thoại (chuẩn WebAuthn).'} Ứng dụng không bao giờ nhận, lưu hay gửi dữ liệu sinh trắc học; chúng không nằm trong tệp sao lưu.</p>
    <form id="cp" class="grid2" style="margin-top:10px"><label class="f">PIN cũ<input id="p0" type="password" inputmode="numeric" autocomplete="current-password" required></label><label class="f">PIN mới (6–12 số)<input id="p1" type="password" inputmode="numeric" pattern="[0-9]{6,12}" autocomplete="new-password" required></label><button class="btn" style="grid-column:1/-1">Đổi PIN</button></form></div>
   <h2>Sao lưu và chuyển sang máy mới</h2>
   <div class="card"><p class="sm">Tạo tệp sao lưu được mã hoá AES-256-GCM bằng mật khẩu riêng (tối thiểu 10 ký tự). Cất tệp ở nơi bạn chọn (Google Drive, máy tính…). Trên máy mới: cài Bự, tạo PIN, rồi nhập tệp và mật khẩu. Không ai đọc được tệp nếu không có mật khẩu.</p>
@@ -521,8 +548,9 @@ function bSet() {
   $('#cp').onsubmit = async e => { e.preventDefault(); try { await V.changePin($('#p0').value, $('#p1').value); toast('Đã đổi PIN'); e.target.reset(); } catch { toast('PIN cũ không đúng'); } };
   $('#ex').onsubmit = async e => { e.preventDefault(); const txt = await V.exportBackup(D, $('#xp').value); $('#xp').value = '';
     const name = `bu-saoluu-${dkey(Date.now())}.json`; let dl = false;
-    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; document.body.append(a); a.click(); a.remove(); dl = !inFrame; } catch {}
-    $('#exOut').innerHTML = `<p class="sm">${dl ? 'Đã tải tệp ' + h(name) + '. ' : ''}Bạn cũng có thể sao chép nội dung đã mã hoá:</p><div class="row"><button class="btn" id="cpy">Sao chép</button><span class="sm mut">${num(txt.length / 1024, 1)} KB</span></div>`;
+    let where = ''; if (N) { try { where = (await N.saveFile({ name, text: txt })).path; dl = true; } catch (e) { toast(e.message); } }
+    else try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; document.body.append(a); a.click(); a.remove(); dl = !inFrame; } catch {}
+    $('#exOut').innerHTML = `<p class="sm">${dl ? 'Đã lưu tệp ' + h(where || name) + '. ' : ''}Bạn cũng có thể sao chép nội dung đã mã hoá:</p><div class="row"><button class="btn" id="cpy">Sao chép</button><span class="sm mut">${num(txt.length / 1024, 1)} KB</span></div>`;
     $('#cpy').onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Đã sao chép'), () => toast('Không sao chép được')); };
   $('#im').onsubmit = async e => { e.preventDefault(); try { const f = $('#if').files[0]; const txt = f ? await f.text() : $('#it').value.trim(); const obj = await V.importBackup(txt, $('#ip').value);
       confirmDlg(`Khôi phục sẽ thay dữ liệu hiện tại bằng bản sao lưu (${obj.sessions?.length || 0} buổi AI, ${obj.gym?.length || 0} buổi gym, ${obj.runs?.length || 0} buổi chạy). Tiếp tục?`, () => { D = { ...DEF(), ...obj }; save(); toast('Đã khôi phục'); render(); }); }
@@ -535,7 +563,7 @@ function confirmDlg(msg, ok) {
 }
 
 // ---------- Khởi động ----------
-if ('serviceWorker' in navigator && !inFrame && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!isNative && 'serviceWorker' in navigator && !inFrame && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if ('speechSynthesis' in window) speechSynthesis.getVoices();
 lockScreen().catch(e => { app.innerHTML = `<p style="padding:20px">Không khởi động được: ${h(e.message)}</p>`; });
 }

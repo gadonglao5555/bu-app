@@ -1,0 +1,17 @@
+{
+  "name": "bu-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Bự: đếm rep, gym, chạy bộ. Bọc thành app Android bằng Capacitor.",
+  "scripts": {
+    "web": "node scripts/copy-web.mjs",
+    "sync": "node scripts/copy-web.mjs && npx cap sync android"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1"
+  }
+}

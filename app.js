@@ -1,6 +1,7 @@
 import * as V from './store.js';
 import { EX, exName, PROGRAMS, NOTES40 } from './data.js';
-import { loadPose, makeCounter, detect, draw, EXERCISES } from './pose.js';
+import * as P from './pose.js';
+const { loadPose, makeCounter, detect, draw, EXERCISES } = P;
 {
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -23,7 +24,7 @@ const ICON = {
 const inFrame = (() => { try { return window.top !== window.self; } catch { return true; } })();
 
 // ---------- Trạng thái ----------
-const DEF = () => ({ v: 1, settings: { voice: true, rest: 120, autoLock: 3, countShallow: false, profile: { age: 40, weight: 70, height: 170, sex: 'Nam' } },
+const DEF = () => ({ v: 1, settings: { voice: true, delegate: 'CPU', diag: true, rest: 120, autoLock: 3, countShallow: false, profile: { age: 40, weight: 70, height: 170, sex: 'Nam' } },
   goals: { reps: 100, gymWeek: 3, kmWeek: 15, weight: 68, remind: '18:30' },
   sessions: [], gym: [], runs: [], body: [], pr: {}, prog: { id: 'ss', day: 0, tm: { squat: 80, bench: 60, dead: 100, ohp: 40 }, week: 1 }, cur: null });
 let D = null, tab = 'sum', sub = { sum: 'day', sumM: 'reps', gym: 'log' }, saveT = 0;
@@ -163,7 +164,7 @@ function vAI() {
   return `<h1>Đếm rep bằng camera</h1>
   <div class="chips" role="group" aria-label="Bài tập">${Object.entries(EXERCISES).map(([k, x]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.type}">${h(x.n)}</button>`).join('')}</div>
   <div class="stage" id="stage"><video id="vid" playsinline muted></video><canvas id="cv"></canvas>
-   <div class="hud"><div class="t"><span id="hs">Điểm —</span><span id="hb"></span></div><div class="n" id="hn">0</div><div class="m" id="hm"></div></div>
+   <div class="hud"><div class="t"><span id="hs">Điểm —</span><span id="hb"></span></div><div class="n" id="hn">0</div><div class="m" id="hm"></div><div class="sm" id="hd" style="padding:0 12px 8px;opacity:.85;text-align:center"></div></div>
    <div class="ph" id="ph"><div><p style="font-weight:600;color:#fff">${h(e.n)}</p><p class="sm">${h(e.tip)}</p></div></div></div>
   <div class="row"><button class="btn pri grow" id="go">Bắt đầu bằng camera trước</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>
   <label class="btn wide" style="display:grid;place-items:center;margin-top:8px">Phân tích video đã quay<input type="file" id="vf" accept="video/*" hidden></label>
@@ -182,7 +183,7 @@ function bAI() {
 }
 async function prep() {
   $('#go').disabled = true; $('#st').textContent = 'Đang nạp…';
-  try { await loadPose(s => { const el = $('#st'); if (el) el.textContent = s; }); return true; }
+  try { await loadPose(s => { const el = $('#st'); if (el) el.textContent = s; }, D.settings.delegate || 'CPU'); return true; }
   catch (e) { $('#st').textContent = 'Không nạp được bộ nhận diện: ' + e.message; $('#go').disabled = false; return false; }
 }
 async function startCam() {
@@ -199,7 +200,7 @@ async function startVideo(file) {
   v.onended = () => finishCam(true); await v.play().catch(() => {}); cam.src = 'video'; begin(v);
 }
 function begin(v) {
-  cam.on = true; cam.counter = makeCounter(cam.type); cam.t0 = Date.now(); cam.lastTs = -1; $('#ph').style.display = 'none';
+  cam.on = true; cam.fps = 0; cam.fr = 0; cam.fpsT = 0; cam.counter = makeCounter(cam.type); cam.t0 = Date.now(); cam.lastTs = -1; $('#ph').style.display = 'none';
   $('#stop').disabled = false; $('#st').textContent = cam.src === 'cam' ? 'Đang đếm. Vào tư thế bắt đầu.' : 'Đang phân tích video…';
   say('Bắt đầu'); const cv = $('#cv'), ctx = cv.getContext('2d');
   const loop = () => {
@@ -210,6 +211,7 @@ function begin(v) {
       let r = null; try { r = detect(v, ts); } catch {}
       draw(ctx, r?.lm, cv.width, cv.height, false, '#e8361e');
       const ev = r ? cam.counter.step(r.lm, r.w, cam.src === 'cam' ? Date.now() : ts) : null;
+      cam.fr = (cam.fr || 0) + 1; const nowp = performance.now(); if (!cam.fpsT) cam.fpsT = nowp; if (nowp - cam.fpsT > 1000) { cam.fps = Math.round(cam.fr * 1000 / (nowp - cam.fpsT)); cam.fr = 0; cam.fpsT = nowp; }
       hud(ev);
     }
     cam.raf = requestAnimationFrame(loop);
@@ -227,6 +229,7 @@ function hud(ev) {
     const sc = S.scores.length ? Math.round(S.scores.reduce((a, b) => a + b, 0) / S.scores.length) : 0;
     $('#hs').textContent = 'Điểm ' + sc; $('#hb').textContent = S.bad ? `Lỗi: ${S.bad}` : '';
   }
+  const hd = $('#hd'); if (hd) hd.textContent = D.settings.diag !== false ? `${cam.fps || 0} hình/giây · ${P.delegateUsed} · rõ ${Math.round(P.lastConf * 100)}%${S.dbg ? ' · ' + S.dbg : ''}` : '';
   m.textContent = S.msg || ''; m.className = 'm' + (S.msg && S.msg !== 'Tốt' && S.msg !== 'Đang treo' ? ' bad' : '');
 }
 function stopCam() { cam.on = false; cancelAnimationFrame(cam.raf); if (cam.stream) { cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null; } }
@@ -434,6 +437,7 @@ function vSet() {
   <div class="card"><h3>Giọng nói</h3><div class="row"><label class="row grow" for="sv"><input type="checkbox" id="sv" ${s.voice ? 'checked' : ''}> Đọc to số rep, lỗi tư thế, hết giờ nghỉ</label><button class="btn" id="tv">Nghe thử</button></div>
    <p class="sm mut">Dùng giọng tiếng Việt của máy (Cài đặt Android → Quản lý chung → Chuyển văn bản thành giọng nói → cài gói tiếng Việt nếu chưa có).</p></div>
   <div class="card grid2"><label class="f">Nghỉ giữa set mặc định (giây)<input id="sr" inputmode="numeric" value="${s.rest}"></label><label class="f">Tự khoá sau khi rời app (phút)<input id="sl" inputmode="numeric" value="${s.autoLock}"></label>
+   <label class="f">Bộ xử lý AI<select id="sdl"><option value="CPU" ${s.delegate !== 'GPU' ? 'selected' : ''}>CPU (ổn định, khuyên dùng Note 9)</option><option value="GPU" ${s.delegate === 'GPU' ? 'selected' : ''}>GPU (nhanh hơn, có thể sai)</option></select></label><label class="f">Thông tin chẩn đoán<select id="sdg"><option value="1" ${s.diag !== false ? 'selected' : ''}>Hiện</option><option value="0" ${s.diag === false ? 'selected' : ''}>Ẩn</option></select></label>
    <label class="f">Tuổi<input id="sa" inputmode="numeric" value="${s.profile.age}"></label><label class="f">Giới tính<select id="sx"><option ${s.profile.sex === 'Nam' ? 'selected' : ''}>Nam</option><option ${s.profile.sex === 'Nữ' ? 'selected' : ''}>Nữ</option></select></label></div>
   <h2>Bảo mật</h2>
   <div class="card"><div id="bioBox"><p class="sm mut">Đang kiểm tra…</p></div>
@@ -458,6 +462,8 @@ function bSet() {
   $('#tv').onclick = () => { const o = s.voice; s.voice = true; say('Một. Hai. Ba. Chưa đủ sâu'); s.voice = o; };
   $('#sr').onchange = e => { s.rest = Math.max(10, +e.target.value || 120); save(); };
   $('#sl').onchange = e => { s.autoLock = Math.max(1, +e.target.value || 3); save(); };
+  $('#sdl').onchange = e => { s.delegate = e.target.value; P.resetPose(); save(); toast('Đã đổi bộ xử lý AI'); };
+  $('#sdg').onchange = e => { s.diag = e.target.value === '1'; save(); };
   $('#sa').onchange = e => { s.profile.age = +e.target.value || 40; save(); };
   $('#sx').onchange = e => { s.profile.sex = e.target.value; save(); };
   $('#cp').onsubmit = async e => { e.preventDefault(); try { await V.changePin($('#p0').value, $('#p1').value); toast('Đã đổi PIN'); e.target.reset(); } catch { toast('PIN cũ không đúng'); } };

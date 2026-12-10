@@ -2,7 +2,8 @@
 // Không gửi hình ảnh đi đâu: mô hình + WASM nằm cùng thư mục ứng dụng.
 let landmarker = null, loading = null;
 
-export async function loadPose(onStatus) {
+export let delegateUsed = '';
+export async function loadPose(onStatus, pref = 'CPU') {
   if (landmarker) return landmarker;
   if (loading) return loading;
   loading = (async () => {
@@ -14,8 +15,8 @@ export async function loadPose(onStatus) {
     const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
     const opts = d => ({ baseOptions: { modelAssetBuffer: buf, delegate: d },
       runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
-    try { landmarker = await PoseLandmarker.createFromOptions(fs, opts('GPU')); }
-    catch (e) { landmarker = await PoseLandmarker.createFromOptions(fs, opts('CPU')); }
+    try { landmarker = await PoseLandmarker.createFromOptions(fs, opts(pref)); delegateUsed = pref; }
+    catch (e) { landmarker = await PoseLandmarker.createFromOptions(fs, opts('CPU')); delegateUsed = 'CPU'; }
     onStatus && onStatus('Sẵn sàng');
     return landmarker;
   })();
@@ -53,42 +54,54 @@ export function makeCounter(type) {
     if (!lm || !w) return null;
     const L = vis(lm, [11, 13, 15, 23]), R = vis(lm, [12, 14, 16, 24]);
     const [sh, el, wr, hp, kn, an] = L >= R ? [11, 13, 15, 23, 25, 27] : [12, 14, 16, 24, 26, 28];
-    if (Math.max(L, R) < 0.45) { S.msg = 'Không thấy rõ người — chỉnh lại vị trí điện thoại'; return { lost: true }; }
+    const need = type === 'pushup' ? [11, 12, 15, 16] : type === 'squat' ? [23, 24, 27, 28] : null;
+    if ((need ? vis(lm, need) : Math.max(L, R)) < 0.45) { S.msg = 'Không thấy rõ người — chỉnh lại vị trí điện thoại'; return { lost: true }; }
     if (!S.t0) S.t0 = now;
 
+    const V = i => lm[i].visibility ?? 0;
     if (type === 'pushup') {
-      const e = smooth(ang(w[sh], w[el], w[wr]));
-      const legOk = (lm[an].visibility ?? 0) > 0.5, end = legOk ? an : kn;
-      const body = ang(w[sh], w[hp], w[end]);
-      // hông thấp hơn đường vai–chân (trục y hướng xuống) => võng lưng; cao hơn => mông cao
-      const t = 0.5, lineY = w[sh].y + (w[end].y - w[sh].y) * t, sag = w[hp].y - lineY;
-      if (S.phase === 'up' && e < 140) { S.phase = 'down'; }
+      // Tín hiệu chính (đếm): khoảng cách dọc vai–cổ tay trên ảnh, chuẩn hoá theo mức cao nhất đã thấy.
+      // Hoạt động cả khi máy đặt thẳng mặt dưới sàn (góc khuỷu 3D khi đó kém tin cậy).
+      const shY = (lm[11].y + lm[12].y) / 2, wrY = (lm[15].y + lm[16].y) / 2;
+      const d = Math.max(0, wrY - shY);
+      S.maxD = Math.max((S.maxD || 0) * 0.9995, d);
+      const pr = S.maxD > 0.05 ? smooth(d / S.maxD) : 1;
+      const e = ang(w[sh], w[el], w[wr]), elOk = V(el) > 0.7 && V(wr) > 0.6;
+      const end = V(an) > 0.6 ? an : kn, bodyOk = V(hp) > 0.6 && V(end) > 0.6;
+      const body = bodyOk ? ang(w[sh], w[hp], w[end]) : 180;
+      const lineY = (w[sh].y + w[end].y) / 2, sag = w[hp].y - lineY;
+      S.dbg = `tiến trình ${Math.round(pr * 100)}% · khuỷu ${Math.round(e)}°${bodyOk ? ' · thân ' + Math.round(body) + '°' : ''}`;
+      if (S.phase === 'up' && pr < 0.75 && S.maxD > 0.05) { S.phase = 'down'; S.min = 9; S.minE = 999; S.worst = 180; }
       if (S.phase === 'down') {
-        S.min = Math.min(S.min, e);
-        if (body < S.worst || !S.worst) S.worst = body;
-        if (body < 160) S.swing[1] = sag > 0 ? 1 : -1;
-        if (e > 155) {
+        S.min = Math.min(S.min, pr); if (elOk) S.minE = Math.min(S.minE, e);
+        if (bodyOk && body < S.worst) { S.worst = body; S.swing[1] = sag > 0 ? 1 : -1; }
+        if (pr > 0.88) {
           S.phase = 'up'; const m = []; let sc = 100;
-          const deep = S.min <= 95;
+          const deep = S.min <= 0.45 || S.minE <= 95;
           if (!deep) m.push('Chưa đủ sâu');
-          if (S.worst && S.worst < 160) { if (S.swing[1] > 0) { m.push('Võng lưng'); sc -= 25; } else { m.push('Mông quá cao'); sc -= 15; } }
+          if (S.worst < 160) { if (S.swing[1] > 0) { m.push('Võng lưng'); sc -= 25; } else { m.push('Mông quá cao'); sc -= 15; } }
           if (now - S.t0 < 700) { m.push('Quá nhanh'); sc -= 10; }
-          if (S.min > 80 && S.min <= 95) sc -= 5;
           return finish(deep, Math.max(0, sc), m, now);
         }
       }
-      return { angle: e, body };
+      return { angle: e };
     }
     if (type === 'squat') {
-      const k = smooth(ang(w[hp], w[kn], w[an]));
+      // Đếm theo độ hạ hông trên ảnh (hông–cổ chân), độ sâu: hông ngang/thấp hơn gối hoặc góc gối ≤ 100°
+      const hy = (lm[23].y + lm[24].y) / 2, ay = (lm[27].y + lm[28].y) / 2, ky = (lm[25].y + lm[26].y) / 2;
+      const d = Math.max(0, ay - hy); S.maxD = Math.max((S.maxD || 0) * 0.9995, d);
+      const pr = S.maxD > 0.05 ? smooth(d / S.maxD) : 1;
+      const k = ang(w[hp], w[kn], w[an]);
       const torso = Math.atan2(Math.abs(w[sh].x - w[hp].x), Math.abs(w[sh].y - w[hp].y)) * 180 / Math.PI;
       const kneeW = Math.abs(w[25].x - w[26].x), ankW = Math.abs(w[27].x - w[28].x);
-      if (S.phase === 'up' && k < 140) S.phase = 'down';
+      S.dbg = `tiến trình ${Math.round(pr * 100)}% · gối ${Math.round(k)}°`;
+      if (S.phase === 'up' && pr < 0.85 && S.maxD > 0.05) { S.phase = 'down'; S.min = 999; S.max = 0; S.deepY = 0; }
       if (S.phase === 'down') {
         S.min = Math.min(S.min, k); S.max = Math.max(S.max, torso);
-        if (ankW > 0.05 && kneeW < ankW * 0.8) S.swing[1] = 1;
-        if (k > 160) {
-          S.phase = 'up'; const m = []; let sc = 100; const deep = S.min <= 100;
+        if (hy >= ky - 0.02) S.deepY = 1;
+        if (ankW > 0.05 && kneeW < ankW * 0.8 && V(25) > 0.6 && V(26) > 0.6) S.swing[1] = 1;
+        if (pr > 0.93) {
+          S.phase = 'up'; const m = []; let sc = 100; const deep = S.min <= 100 || S.deepY === 1;
           if (!deep) m.push('Chưa đủ sâu');
           if (S.max > 50) { m.push('Đổ người quá nhiều'); sc -= 15; }
           if (S.swing[1] === 1) { m.push('Gối chụm vào trong'); sc -= 20; }
@@ -146,12 +159,15 @@ export function makeCounter(type) {
   return { step, result, state: S };
 }
 
+export function resetPose() { try { landmarker && landmarker.close(); } catch {} landmarker = null; }
 export function detect(video, ts) {
   if (!landmarker) return null;
   const r = landmarker.detectForVideo(video, ts);
+  lastConf = r && r.landmarks && r.landmarks[0] ? r.landmarks[0].filter((_, i) => i >= 11 && i <= 28).reduce((a, p) => a + (p.visibility ?? 0), 0) / 18 : 0;
   return r && r.landmarks && r.landmarks[0] ? { lm: r.landmarks[0], w: r.worldLandmarks[0] } : null;
 }
 
+export let lastConf = 0;
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 export function draw(ctx, lm, W, H, mirror, color) {
   ctx.clearRect(0, 0, W, H);

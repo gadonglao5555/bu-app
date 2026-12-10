@@ -158,12 +158,14 @@ function recent() {
 function bSum() { bindChips('.chips:not(#metc) .chip', v => { sub.sum = v; render(); }); bindChips('#metc .chip', v => { sub.sumM = v; render(); }); }
 
 // ---------- Đếm AI ----------
-const cam = { on: false, type: 'pushup', counter: null, stream: null, raf: 0, t0: 0, src: 'cam', lastSay: 0 };
+const cam = { on: false, mode: 'dist', type: 'pushup', counter: null, stream: null, raf: 0, t0: 0, src: 'cam', lastSay: 0 };
 function vAI() {
   const e = EXERCISES[cam.type];
-  return `<h1>Đếm rep bằng camera</h1>
-  <div class="chips" role="group" aria-label="Bài tập">${Object.entries(EXERCISES).map(([k, x]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.type}">${h(x.n)}</button>`).join('')}</div>
-  <div class="stage" id="stage"><video id="vid" playsinline muted></video><canvas id="cv"></canvas>
+  const simple = cam.type === 'pushup' && cam.mode !== 'ai';
+  const modes = cam.type === 'pushup' ? `<div class="chips" id="modc" role="group" aria-label="Cách đếm" style="margin-top:8px">${[['dist', 'Khoảng cách (mặc định)'], ['touch', 'Chạm cằm vào màn hình'], ['ai', 'AI phân tích kỹ thuật']].map(([k, n]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.mode}">${n}</button>`).join('')}</div>` : '';
+  if (simple) return `<h1>Đếm chống đẩy</h1>${exChips()}${modes}${vSimple()}${aiHistory()}`;
+  return `<h1>${cam.type === 'pushup' ? 'Chống đẩy — AI phân tích kỹ thuật' : 'Đếm rep bằng AI'}</h1>
+  ${exChips()}${modes}  <div class="stage" id="stage"><video id="vid" playsinline muted></video><canvas id="cv"></canvas>
    <div class="hud"><div class="t"><span id="hs">Điểm —</span><span id="hb"></span></div><div class="n" id="hn">0</div><div class="m" id="hm"></div><div class="sm" id="hd" style="padding:0 12px 8px;opacity:.85;text-align:center"></div></div>
    <div class="ph" id="ph"><div><p style="font-weight:600;color:#fff">${h(e.n)}</p><p class="sm">${h(e.tip)}</p></div></div></div>
   <div class="row"><button class="btn pri grow" id="go">Bắt đầu bằng camera trước</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>
@@ -173,10 +175,60 @@ function vAI() {
   <h2>Cách chấm điểm</h2>
   <div class="card sm"><p>Mỗi rep bắt đầu 100 điểm. Rep <b>chưa đủ sâu</b> không được tính (khuỷu tay phải gập ≤ 95° với chống đẩy, gối ≤ 100° với squat). Trừ điểm: <b>võng lưng</b> −25, mông quá cao −15, quá nhanh −10, gối chụm vào (knee valgus) −20, đổ người quá nhiều −15, đu người lấy đà (kipping) −15.</p>
   <p class="mut">Góc khớp được tính trên toạ độ 3D (world landmarks) của mô hình MediaPipe Pose Landmarker, nên đặt máy chéo 30–45° cho kết quả ổn định hơn nhìn thẳng.</p></div>
-  <h2>Lịch sử</h2><div class="card list">${D.sessions.slice(-10).reverse().map(s => `<div class="it"><div class="grow"><b>${h(EXERCISES[s.type].n)}</b><br><span class="sm mut">${s.type === 'hang' ? 'Treo ' + fmtDur(s.secs) : `${s.reps} rep đạt · ${s.bad} rep lỗi · điểm ${s.score}`}${Object.entries(s.faults || {}).map(([k, v]) => ` · ${h(k)} ×${v}`).join('')}</span></div><span class="sm mut">${h(fmtT(s.t))}</span></div>`).join('') || '<p class="mut">Chưa có.</p>'}</div>`;
+  ${aiHistory()}`;
+}
+function exChips() { return `<div class="chips" id="exc" role="group" aria-label="Bài tập">${Object.entries(EXERCISES).map(([k, x]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.type}">${h(x.n)}</button>`).join('')}</div>`; }
+function aiHistory() { return `<h2>Lịch sử</h2><div class="card list">${D.sessions.slice(-10).reverse().map(s => `<div class="it"><div class="grow"><b>${h(EXERCISES[s.type].n)}</b><br><span class="sm mut">${s.type === 'hang' ? 'Treo ' + fmtDur(s.secs) : `${s.reps} rep${s.bad ? ' · ' + s.bad + ' rep lỗi' : ''}${s.score != null ? ' · điểm ' + s.score : ''}${s.src === 'dist' ? ' · đếm khoảng cách' : s.src === 'touch' ? ' · chạm màn hình' : ''}`}${Object.entries(s.faults || {}).map(([k, v]) => ` · ${h(k)} ×${v}`).join('')}</span></div><span class="sm mut">${h(fmtT(s.t))}</span></div>`).join('') || '<p class="mut">Chưa có.</p>'}</div>`; }
+function vSimple() {
+  const dist = cam.mode === 'dist';
+  return `<div class="card sm" style="margin-top:10px"><b>Cách đặt máy:</b> ${dist ? 'đặt điện thoại <b>nằm ngửa dưới sàn, ngay dưới mặt/ngực</b>, màn hình và camera trước hướng lên người bạn. Khi bạn hạ người xuống, người che dần camera, máy đo độ tối để biết khoảng cách và tự đếm. Cần phòng đủ sáng; không cần AI, không lưu hình.' : 'đặt điện thoại nằm ngửa dưới sàn, ngay dưới cằm. Mỗi lần hạ người, chạm nhẹ <b>cằm hoặc mũi</b> vào màn hình là được tính 1 rep — chắc chắn đủ sâu.'}</div>
+  <div class="stage" id="stage" style="aspect-ratio:auto;height:52vh;background:var(--ink)"><video id="vid" playsinline muted style="display:none"></video>
+   <div class="hud" style="grid-template-rows:auto 1fr auto"><div class="t"><span id="hs">${dist ? 'Khoảng cách' : 'Chạm để đếm'}</span><span id="hb"></span></div><div class="n" id="hn">0</div>
+   <div style="padding:0 16px 16px">${dist ? '<div class="meter" style="height:16px;background:#fff3"><i id="hmeter" style="width:0%;background:#fff"></i></div>' : ''}<div class="m" id="hm" style="padding:8px 0 0"></div></div></div>
+   <button id="tz" aria-label="Chạm để đếm" style="position:absolute;inset:0;opacity:0;${dist ? 'display:none' : ''}"></button></div>
+  <div class="row"><button class="btn pri grow" id="go">Bắt đầu</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>
+  <p class="sm mut" id="st">${dist ? 'Lần hạ người đầu tiên dùng để tự hiệu chỉnh. Hạ thấp tới khi ngực gần sàn thì mới được tính.' : 'Màn hình sẽ luôn sáng trong khi tập.'}</p>
+  <p class="note">Cảm biến tiệm cận thật (proximity sensor) của điện thoại không đọc được từ trình duyệt Chrome; bản app gốc sau này sẽ dùng nó. Bản web dùng camera trước để đo độ che sáng thay thế.</p>`;
+}
+let wl = null;
+async function wake(on) { try { if (on && 'wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); else if (!on && wl) { await wl.release(); wl = null; } } catch {} }
+function simpleCounter() { const S = { reps: 0, msg: '' }; return { state: S, result: () => ({ type: 'pushup', reps: S.reps, bad: 0, secs: 0, score: null, faults: {} }) }; }
+function simpleRep() { const S = cam.counter.state; S.reps++; const n = $('#hn'); if (n) { n.textContent = S.reps; n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop'); } beep(990, 90); buzz(40); say(String(S.reps)); }
+async function startSimple() {
+  cam.counter = simpleCounter(); cam.t0 = Date.now(); cam.src = cam.mode; $('#go').disabled = true; $('#stop').disabled = false; wake(true);
+  if (cam.mode === 'touch') { cam.on = true; let last = 0; $('#tz').onpointerdown = e => { e.preventDefault(); const t = Date.now(); if (t - last < 450) return; last = t; simpleRep(); }; $('#hm').textContent = 'Chạm cằm vào màn hình mỗi lần xuống'; say('Bắt đầu'); return; }
+  if (!navigator.mediaDevices?.getUserMedia) return toast('Trình duyệt không hỗ trợ camera');
+  try { cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 }, frameRate: { ideal: 30 } }, audio: false }); }
+  catch (e) { $('#st').textContent = 'Không mở được camera (' + e.name + ').' + (inFrame ? ' Khung xem trước chặn camera, hãy dùng chế độ Chạm cằm.' : ' Hãy cho phép quyền camera.'); $('#go').disabled = false; return; }
+  const v = $('#vid'); v.srcObject = cam.stream; await v.play();
+  // thử tắt tự động phơi sáng để độ tối phản ánh đúng khoảng cách (nếu máy cho phép)
+  try { const tr = cam.stream.getVideoTracks()[0], c = tr.getCapabilities ? tr.getCapabilities() : {}; if (c.exposureMode && c.exposureMode.includes('manual')) await tr.applyConstraints({ advanced: [{ exposureMode: 'manual' }] }); } catch {}
+  const cv = document.createElement('canvas'); cv.width = 32; cv.height = 24; const cx = cv.getContext('2d', { willReadFrequently: true });
+  const st = { ema: null, hi: null, lo: null, down: false, last: 0, t0: Date.now() };
+  cam.on = true; say('Bắt đầu'); $('#hm').textContent = 'Vào tư thế chống đẩy, tay thẳng';
+  const loop = () => {
+    if (!cam.on) return;
+    if (v.readyState >= 2) {
+      cx.drawImage(v, 0, 0, 32, 24); const px = cx.getImageData(0, 0, 32, 24).data; let L = 0;
+      for (let i = 0; i < px.length; i += 4) L += px[i] * .299 + px[i + 1] * .587 + px[i + 2] * .114; L /= 768;
+      st.ema = st.ema == null ? L : st.ema * .6 + L * .4; const x = st.ema;
+      if (st.hi == null) { st.hi = x; st.lo = x; }
+      st.hi = Math.max(x, st.hi - .03); st.lo = Math.min(x, st.lo + .03);
+      const range = st.hi - st.lo, now = Date.now(), m = $('#hm'), bar = $('#hmeter');
+      const near = range > 1 ? 1 - (x - st.lo) / range : 0; if (bar) bar.style.width = Math.round(near * 100) + '%';
+      if (range < 20) { if (m && now - st.t0 > 4000) m.textContent = 'Chưa thấy thay đổi: kiểm tra máy nằm dưới mặt, phòng đủ sáng'; }
+      else if (!st.down && x < st.lo + range * .3) { st.down = true; if (m) m.textContent = 'Lên!'; }
+      else if (st.down && x > st.lo + range * .7) { st.down = false; if (now - st.last > 450) { st.last = now; simpleRep(); } if (m) m.textContent = 'Xuống'; }
+      const hs = $('#hs'); if (hs && D.settings.diag !== false) hs.textContent = `Độ sáng ${Math.round(x)} · biên ${Math.round(range)}`;
+    }
+    cam.raf = requestAnimationFrame(loop);
+  };
+  loop();
 }
 function bAI() {
-  bindChips('.chips .chip', v => { if (cam.on) return toast('Dừng bài hiện tại trước'); cam.type = v; render(); });
+  bindChips('#exc .chip', v => { if (cam.on) return toast('Dừng bài hiện tại trước'); cam.type = v; render(); });
+  bindChips('#modc .chip', v => { if (cam.on) return toast('Dừng bài hiện tại trước'); cam.mode = v; render(); });
+  if (cam.type === 'pushup' && cam.mode !== 'ai') { $('#go').onclick = () => startSimple(); $('#stop').onclick = () => finishCam(true); return; }
   $('#go').onclick = () => startCam();
   $('#stop').onclick = () => finishCam(true);
   $('#vf').onchange = e => { const f = e.target.files[0]; if (f) startVideo(f); };
@@ -192,7 +244,7 @@ async function startCam() {
   try { cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false }); }
   catch (e) { $('#st').textContent = 'Không mở được camera (' + e.name + '). ' + (inFrame ? 'Khung xem trước chặn camera.' : 'Hãy cho phép quyền camera.'); $('#go').disabled = false; return; }
   const v = $('#vid'); v.srcObject = cam.stream; v.classList.add('mir'); $('#cv').classList.add('mir'); await v.play();
-  cam.src = 'cam'; begin(v);
+  cam.src = 'cam'; wake(true); begin(v);
 }
 async function startVideo(file) {
   if (cam.on) return; if (!(await prep())) return;
@@ -232,12 +284,12 @@ function hud(ev) {
   const hd = $('#hd'); if (hd) hd.textContent = D.settings.diag !== false ? `${cam.fps || 0} hình/giây · ${P.delegateUsed} · rõ ${Math.round(P.lastConf * 100)}%${S.dbg ? ' · ' + S.dbg : ''}` : '';
   m.textContent = S.msg || ''; m.className = 'm' + (S.msg && S.msg !== 'Tốt' && S.msg !== 'Đang treo' ? ' bad' : '');
 }
-function stopCam() { cam.on = false; cancelAnimationFrame(cam.raf); if (cam.stream) { cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null; } }
+function stopCam() { if (cam.on) wake(false); cam.on = false; cancelAnimationFrame(cam.raf); if (cam.stream) { cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null; } }
 function finishCam(keep) {
-  if (!cam.on) return; stopCam(); const v = $('#vid'); if (v) { v.pause(); if (v.src) URL.revokeObjectURL(v.src); }
+  if (!cam.on) return; stopCam(); const v = $('#vid'); if (v) { v.pause(); if (v.src && v.src.startsWith('blob:')) URL.revokeObjectURL(v.src); }
   const r = cam.counter.result();
   if (keep && (r.reps || r.bad || r.secs)) { D.sessions.push({ id: uid(), t: Date.now(), dur: Math.round((Date.now() - cam.t0) / 1000), src: cam.src, ...r }); save();
-    say(cam.type === 'hang' ? `Xong. Treo ${r.secs} giây` : `Xong. ${r.reps} rep. Điểm ${r.score}`); toast('Đã lưu'); }
+    say(cam.type === 'hang' ? `Xong. Treo ${r.secs} giây` : `Xong. ${r.reps} rep` + (r.score != null ? `. Điểm ${r.score}` : '')); toast('Đã lưu'); }
   render();
 }
 
@@ -365,11 +417,11 @@ function startRun() {
     run.pts.push(pt);
     const k = Math.floor(run.dist / 1000); if (k > run.lastKm) { run.lastKm = k; const s = runSec(); say(`${k} ki lô mét. Tốc độ ${Math.floor(s / k / 60)} phút ${Math.round(s / k % 60)} giây mỗi ki lô mét`); }
   }, err => { const m = $('#rmsg'); if (m) m.textContent = 'Lỗi GPS: ' + err.message + (inFrame ? ' (khung xem trước chặn vị trí)' : ''); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
-  say('Bắt đầu chạy'); render();
+  say('Bắt đầu chạy'); wake(true); render();
 }
 function runHud() { const s = runSec(), km = run.dist / 1000; const a = $('#rk'); if (!a) return; a.textContent = num(km, 2) + ' km'; $('#rt').textContent = fmtDur(s); $('#rp').textContent = pace(s, km); $('#ra').textContent = run.accM ? '±' + Math.round(run.accM) + ' m' : '—'; }
 function stopRun() {
-  const s = runSec(); navigator.geolocation.clearWatch(run.watch); clearInterval(run.tick); run.on = false;
+  const s = runSec(); wake(false); navigator.geolocation.clearWatch(run.watch); clearInterval(run.tick); run.on = false;
   if (run.dist > 50) { D.runs.push({ id: uid(), t: run.t0, km: run.dist / 1000, sec: s, src: 'gps' }); save(); say(`Xong. ${num(run.dist / 1000, 2)} ki lô mét`); toast('Đã lưu buổi chạy'); } else toast('Quãng đường quá ngắn, không lưu');
   run.dist = 0; run.acc = 0; render();
 }

@@ -1,4 +1,4 @@
-# Đóng gói Bự thành APK Android (Capacitor) và đăng lên mục Releases của kho.
+# Đóng gói SKHOE thành APK Android (Capacitor) và đăng lên mục Releases của kho.
 # Khoá ký (keystore) KHÔNG nằm trong kho. Nếu có GitHub Secrets BU_KEYSTORE_B64 / BU_KEYSTORE_PASSWORD / BU_KEY_ALIAS
 # thì APK được ký bằng khoá cố định (cập nhật cài đè được). Không có thì ký bằng khoá debug tạm của máy build.
 name: Build APK
@@ -40,6 +40,7 @@ jobs:
             echo "SIGN=release" >> "$GITHUB_ENV"
           else
             echo "SIGN=debug" >> "$GITHUB_ENV"
+            echo "::warning title=CHƯA CÓ KHOÁ KÝ THẬT::Thiếu secrets BU_KEYSTORE_B64 / BU_KEYSTORE_PASSWORD / BU_KEY_ALIAS. APK này ký bằng khoá debug tạm: KHÔNG cài đè được, phải gỡ bản cũ (mất dữ liệu nếu chưa sao lưu)."
           fi
       - name: Build APK
         env:
@@ -55,10 +56,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           N=${{ github.run_number }}
-          OUT="Bu-1.0.$N-$SIGN.apk"
+          if [ "$SIGN" = release ]; then OUT="SKHOE-1.0.$N.apk"; TITLE="SKHOE APK 1.0.$N (khoá thật, cài đè được)";
+          else OUT="SKHOE-1.0.$N-debug-KHONG-CAI-DE.apk"; TITLE="⚠️ SKHOE APK 1.0.$N (khoá debug, phải gỡ bản cũ)"; fi
           cp android/app/build/outputs/apk/release/app-release.apk "$OUT"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          CERT=$("$BT/apksigner" verify --print-certs "$OUT" 2>/dev/null | grep -m1 'SHA-256 digest' | awk '{print $NF}' || true)
+          echo "Chứng chỉ ký SHA-256: $CERT"
           rm -f "$RUNNER_TEMP/bu-release.jks"
           SHA=$(sha256sum "$OUT" | cut -d' ' -f1)
           gh release create "apk-1.0.$N" "$OUT" --prerelease --target "$GITHUB_SHA" \
-            --title "Bự APK 1.0.$N ($SIGN)" \
-            --notes "APK Android cho Bự, build từ ${GITHUB_SHA::7} (nhánh ${GITHUB_REF_NAME}). Ký: $SIGN. SHA-256: $SHA"
+            --title "$TITLE" \
+            --notes "APK Android cho SKHOE, build từ ${GITHUB_SHA::7} (nhánh ${GITHUB_REF_NAME}). Ký: $SIGN. Chứng chỉ ký SHA-256: $CERT. SHA-256 tệp: $SHA"

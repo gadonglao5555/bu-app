@@ -2,7 +2,7 @@
   "name": "bu-app",
   "private": true,
   "version": "1.0.0",
-  "description": "Bự: đếm rep, gym, chạy bộ. Bọc thành app Android bằng Capacitor.",
+  "description": "SKHOE: đếm rep, gym, chạy bộ. Bọc thành app Android bằng Capacitor.",
   "scripts": {
     "web": "node scripts/copy-web.mjs",
     "sync": "node scripts/copy-web.mjs && npx cap sync android"

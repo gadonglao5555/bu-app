@@ -1,4 +1,4 @@
-// Bự — dữ liệu tĩnh: thư viện bài tập và giáo án (có nguồn)
+// SKHOE — dữ liệu tĩnh: thư viện bài tập và giáo án (có nguồn)
 export const EX = [
   // id, tên VN, tên EN, nhóm cơ, dụng cụ
   ['squat','Gánh tạ sau','Back Squat','Chân, mông','Tạ đòn'],
@@ -125,7 +125,7 @@ export const PROGRAMS = [
     days:[{n:'Buổi A',ex:[['goblet',3,'10–12'],['dbpress',3,'10–12'],['dbrow',3,'10–12'],['plank',3,'30s'],['farmer',3,'40m']]},
           {n:'Buổi B',ex:[['rdl',3,'10'],['pushup',3,'tối đa −2'],['latpd',3,'12'],['lunge',2,10],['kbswing',3,15]]},
           {n:'Chạy/đi bộ nhanh',ex:[]}] },
-  { id:'dup3', cat:'Theo mục tiêu', name:'Tăng cơ + sức mạnh + sức bền xen kẽ (3 buổi/tuần, ~60 phút)', by:'Bự thiết kế theo ACSM 2009 (dao động mục tiêu trong tuần, DUP) và Schoenfeld 2017',
+  { id:'dup3', cat:'Theo mục tiêu', name:'Tăng cơ + sức mạnh + sức bền xen kẽ (3 buổi/tuần, ~60 phút)', by:'SKHOE thiết kế theo ACSM 2009 (dao động mục tiêu trong tuần, DUP) và Schoenfeld 2017',
     freq:'3 buổi/tuần, cách ngày (vd. T2 – T4 – T6). Mỗi buổi: khởi động 8 phút, bài chính 40 phút, phụ trợ/thể lực 10 phút.',
     prog:'Mỗi tuần có 1 buổi sức mạnh (nặng, ít rep), 1 buổi phì đại cơ (vừa, 8–12 rep), 1 buổi sức bền (nhẹ, nhiều rep, nghỉ ngắn + chạy biến tốc). Tăng tạ 2,5 kg (thân trên) hoặc 2,5–5 kg (thân dưới) khi làm đủ cận trên số rep ở mọi set với kỹ thuật tốt. Nghỉ giữa set: sức mạnh 2–3 phút, phì đại 60–90 giây, sức bền 30–45 giây.',
     phases:[[1,4,'Nền tảng','Còn dư 3 rep mỗi set (RIR 3), tập kỹ thuật, ghi lại mức tạ.'],[5,8,'Tích luỹ','Thêm 1 set cho 2 bài đầu mỗi buổi, còn dư 1–2 rep.'],[9,11,'Tăng cường độ','Buổi sức mạnh 5×3 nặng hơn; buổi khác giữ số set, còn dư 1 rep.'],[12,12,'Giảm tải (deload)','Giảm một nửa số set, tạ khoảng 85–90%. Cuối tuần thử lại mức 5RM rồi bắt đầu chu kỳ mới với tạ cao hơn.']],
@@ -133,7 +133,7 @@ export const PROGRAMS = [
     days:[{n:'Buổi 1 — Sức mạnh',ex:[['squat',4,'4–6','nghỉ 2–3 phút'],['bench',4,'4–6','nghỉ 2–3 phút'],['row',3,'6–8'],['rdl',2,'6–8'],['plank',3,'30–45s']]},
           {n:'Buổi 2 — Phì đại cơ',ex:[['dbpress',3,'8–12'],['pullup',3,'6–10','khó thì kéo xà thấp'],['bss',3,'10 mỗi chân'],['dbohp',3,'10–12'],['hipthrust',3,'10–12'],['curl',2,12],['pushdown',2,12]]},
           {n:'Buổi 3 — Sức bền và thể lực',ex:[['goblet',3,15,'vòng tròn, nghỉ 30–45 giây'],['pushup',3,'15–20'],['dbrow',3,15],['kbswing',3,15],['farmer',3,'40 m'],['intervals',1,'6×(1 phút nhanh + 1 phút chậm)']]}] },
-  { id:'shoulder', cat:'Tại nhà', name:'Cân bằng vai – hông – bàn chân cho tuổi teen (tại nhà)', by:'Bự tổng hợp từ AAOS, AAP 2020, Cools 2014 và tổng quan về bài tập bàn chân',
+  { id:'shoulder', cat:'Tại nhà', name:'Cân bằng vai – hông – bàn chân cho tuổi teen (tại nhà)', by:'SKHOE tổng hợp từ AAOS, AAP 2020, Cools 2014 và tổng quan về bài tập bàn chân',
     freq:'3 buổi/tuần, mỗi buổi 30–40 phút, cách ngày. Bài giãn (cuối Buổi A và B) có thể làm mỗi ngày 5 phút.',
     prog:'Dùng cho lệch vai do tư thế, đã được bác sĩ xác định không vẹo cột sống. Tập chậm, đúng kỹ thuật, không đau. Tập bên yếu (bên vai thấp hoặc bên bàn chân bẹt) trước và làm thêm 1 set. Tăng dần: thêm rep trước, rồi thêm thời gian giữ, cuối cùng mới thêm tạ. Mỗi 4 tuần chụp ảnh đứng thẳng (trước và sau lưng) ở cùng chỗ để so. Có người lớn theo dõi khi tập với tạ.',
     warn:'Nên khám bác sĩ chuyên khoa chỉnh hình hoặc phục hồi chức năng: kiểm tra cột sống (nghiệm pháp cúi người Adams), đo chênh chiều dài hai chân và đánh giá bàn chân. Bàn chân bẹt một bên có thể cần lót giày chỉnh hình theo chỉ định. Mối liên hệ giữa bàn chân bẹt và lệch vai chưa được nghiên cứu chứng minh rõ; bài tập ở đây hỗ trợ tư thế, không thay chẩn đoán. Dừng tập và đi khám nếu đau, tê, hoặc lệch tăng lên.',

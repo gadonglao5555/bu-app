@@ -37,7 +37,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * Cầu nối gốc của Bự:
+ * Cầu nối gốc của SKHOE:
  *  - Cảm biến tiệm cận (proximity sensor) để đếm chống đẩy khi máy đặt dưới đất.
  *  - Cảm biến ánh sáng (đo liên tục) để đếm khi máy đặt trước mặt.
  *  - Khoá máy: khoá dữ liệu được bọc bởi Android Keystore, không cần PIN/vân tay.
@@ -188,7 +188,7 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         });
     }
 
-    // ---------- Lưu tệp sao lưu vào thư mục Download/Bu ----------
+    // ---------- Lưu tệp sao lưu vào thư mục Download/SKHOE ----------
     @PluginMethod
     public void saveFile(PluginCall call) {
         String name = call.getString("name", "bu-backup.json").replaceAll("[^A-Za-z0-9._-]", "_");
@@ -199,11 +199,11 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Bu");
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SKHOE");
                 Uri uri = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 if (uri == null) throw new Exception("Không tạo được tệp");
                 try (OutputStream os = getContext().getContentResolver().openOutputStream(uri)) { os.write(data); }
-                where = "Download/Bu/" + name;
+                where = "Download/SKHOE/" + name;
             } else {
                 File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                 File f = new File(dir, name);
@@ -228,7 +228,7 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         android.app.PendingIntent pi = android.app.PendingIntent.getActivity(ctx, 0, open, android.app.PendingIntent.FLAG_IMMUTABLE);
         androidx.core.app.NotificationCompat.Builder b = new androidx.core.app.NotificationCompat.Builder(ctx, "remind")
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setContentTitle(call.getString("title", "Bự"))
+                .setContentTitle(call.getString("title", "SKHOE"))
                 .setContentText(call.getString("body", ""))
                 .setContentIntent(pi)
                 .setAutoCancel(true);

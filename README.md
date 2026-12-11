@@ -1,4 +1,4 @@
-# Bự — ứng dụng tập luyện (bản thử PWA)
+# SKHOE — ứng dụng tập luyện (bản thử PWA)
 
 Bản thử (prototype) chạy trên trình duyệt, tối ưu Samsung Galaxy Note 9 + Chrome.
 

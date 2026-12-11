@@ -1,4 +1,4 @@
-// Bự — tính năng lượng, dinh dưỡng theo mục tiêu và bảng thực phẩm. Chỉ dành cho người lớn (≥18 tuổi).
+// SKHOE — tính năng lượng, dinh dưỡng theo mục tiêu và bảng thực phẩm. Chỉ dành cho người lớn (≥18 tuổi).
 // Không thay lời khuyên của bác sĩ hay chuyên gia dinh dưỡng.
 
 export const SRC = {

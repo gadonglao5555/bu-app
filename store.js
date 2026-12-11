@@ -1,4 +1,4 @@
-// Bự — kho dữ liệu mã hoá, KHÔNG cần PIN hay vân tay (theo yêu cầu: mở app là tập được ngay).
+// SKHOE — kho dữ liệu mã hoá, KHÔNG cần PIN hay vân tay (theo yêu cầu: mở app là tập được ngay).
 // Mỗi hồ sơ người tập là một khối dữ liệu riêng, mã hoá AES-256-GCM bằng "khoá máy":
 //  • Trong APK: khoá ngẫu nhiên 256-bit được bọc bởi khoá trong Android Keystore (chip bảo mật của máy),
 //    không xuất ra được và không nằm trong bản sao lưu của Android.
@@ -77,7 +77,7 @@ export async function exportBackup(obj, pass) {
   return JSON.stringify({ app: 'Bu', v: 1, kdf: 'PBKDF2-SHA256', iter: ITER, salt: b64(salt), iv: b64(iv), ct: b64(ct) });
 }
 export async function importBackup(text, pass) {
-  const j = JSON.parse(text); if (j.app !== 'Bu') throw new Error('Không phải tệp sao lưu của Bự');
+  const j = JSON.parse(text); if (j.app !== 'Bu') throw new Error('Không phải tệp sao lưu của SKHOE');
   const k = await kek(pass, unb64(j.salt));
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(j.iv) }, k, unb64(j.ct));
   return JSON.parse(dec.decode(pt));

@@ -73,7 +73,7 @@ async function openProfile(id) {
   stopCam(); const ix = await V.getIndex(); ix.last = id; await V.setIndex(ix);
   PID = id; D = merge(await V.loadProfile(id)); start();
 }
-function boxScreen(inner) { app.innerHTML = `<div class="lock"><div class="box"><div class="logo">B<b>ự</b></div>${inner}</div></div>`; }
+function boxScreen(inner) { app.innerHTML = `<div class="lock"><div class="box"><div class="logo">S<b>KHOE</b></div>${inner}</div></div>`; }
 async function pickProfile() {
   const ix = await V.getIndex();
   boxScreen(`<p class="mut">Ai đang tập?</p><div class="list">${ix.profiles.map(p => `<button class="btn wide" style="margin-top:8px;justify-content:flex-start;gap:10px" data-pid="${p.id}"><span class="av" style="background:${h(p.color)}">${h((p.name || '?')[0].toUpperCase())}</span>${h(p.name)}${p.id === PID ? ' <span class="tag">đang dùng</span>' : ''}</button>`).join('')}</div>
@@ -115,7 +115,7 @@ let PNAME = '', PCOL = COLORS[0];
 async function start() { const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0]; tab = location.hash.slice(1) || 'sum'; if (!['sum', 'ai', 'gym', 'run', 'body', 'set'].includes(tab)) tab = 'sum'; render(); remindLoop(); }
 function shell(inner) {
   const T = [['sum', 'Tổng kết'], ['ai', 'Đếm AI'], ['gym', 'Gym'], ['run', 'Chạy bộ'], ['body', 'Cơ thể']];
-  return `<header class="top"><div class="logo">B<b>ự</b></div><div class="sp"></div>
+  return `<header class="top"><div class="logo">S<b>KHOE</b></div><div class="sp"></div>
    <button class="ib" data-go="set" aria-label="Cài đặt">${ICON.gear}</button><button class="ib" id="pfBtn" aria-label="Đổi người tập"><span class="av" style="background:${h(PCOL)}">${h((PNAME || '?')[0].toUpperCase())}</span></button></header>
    <main id="main">${inner}</main>
    <nav class="tabs">${T.map(([k, n]) => `<button data-go="${k}" ${tab === k ? 'aria-current="page"' : ''}>${ICON[k]}<span>${n}</span></button>`).join('')}</nav>
@@ -238,7 +238,7 @@ async function deepAnalyze() {
   const s = D.settings, out = $('#aiOut'); if (!s.gemKey) { tab = 'set'; render(); toast('Thêm khoá API Gemini trong Cài đặt trước'); return; }
   out.innerHTML = '<p class="sm mut">Đang phân tích…</p>';
   const teen = D.settings.profile.age < 18;
-  const prompt = `Bạn là huấn luyện viên thể hình và dinh dưỡng có chuyên môn, nói tiếng Việt thân thiện, ngắn gọn. Dưới đây là số liệu tập luyện ẩn danh 14 ngày của một người dùng app Bự (JSON).
+  const prompt = `Bạn là huấn luyện viên thể hình và dinh dưỡng có chuyên môn, nói tiếng Việt thân thiện, ngắn gọn. Dưới đây là số liệu tập luyện ẩn danh 14 ngày của một người dùng app SKHOE (JSON).
 Hãy: 1) Nhận xét xu hướng (tập, ăn, cân nặng) so với mục tiêu. 2) Chỉ ra 2–3 điểm tốt và 2–3 điểm cần sửa, có số liệu. 3) Đề xuất cụ thể cho 7 ngày tới (buổi tập, tạ/rep, ăn uống). 4) Cảnh báo an toàn nếu thấy dấu hiệu quá sức.
 Không chẩn đoán bệnh; khuyên đi khám khi có đau hoặc dấu hiệu bất thường.${teen ? ' Người dùng dưới 18 tuổi: không khuyên ăn kiêng hay thâm hụt calo, ưu tiên kỹ thuật và an toàn, có người lớn giám sát.' : ''} Nếu thiếu dữ liệu thì nói rõ. Dùng gạch đầu dòng, tối đa 250 từ.
 Dữ liệu: ${JSON.stringify(aiPayload())}`;
@@ -709,8 +709,8 @@ let remT = 0;
 function remindLoop() { clearInterval(remT); remT = setInterval(() => { if (!D) return; const d = new Date(), [hh, mm] = (D.goals.remind || '').split(':').map(Number); const k = dkey(d);
   if (d.getHours() === hh && d.getMinutes() === mm && D.lastRemind !== k) { D.lastRemind = k; save(); const left = D.goals.reps - todayReps();
     const msg = left > 0 ? `Hôm nay còn ${left} rep để đạt mục tiêu.` : 'Bạn đã đạt mục tiêu rep hôm nay!'; toast('Nhắc tập: ' + msg); say('Nhắc tập. ' + msg);
-    if (N) { N.notify({ title: 'Bự — nhắc tập', body: msg }).catch(() => {}); return; }
-    try { if (Notification.permission === 'granted') new Notification('Bự — nhắc tập', { body: msg, icon: 'icon-192.png' }); } catch {} } }, 20000); }
+    if (N) { N.notify({ title: 'SKHOE — nhắc tập', body: msg }).catch(() => {}); return; }
+    try { if (Notification.permission === 'granted') new Notification('SKHOE — nhắc tập', { body: msg, icon: 'icon-192.png' }); } catch {} } }, 20000); }
 
 // ---------- Cài đặt ----------
 async function vSetAsync() {
@@ -752,7 +752,7 @@ function vSet() {
    <p class="sm mut" id="gkst">${s.gemKey ? 'Đã có khoá' + (s.gemModel ? ' · mô hình ' + h(s.gemModel) : '') : 'Chưa có khoá.'}</p>${s.gemKey ? '<button class="btn" id="gdel">Xoá khoá</button>' : ''}
    <p class="note">Khi bấm "Phân tích sâu", app chỉ gửi số liệu tóm tắt (tuổi, giới tính, cân nặng, mục tiêu, số rep, buổi tập, calo…), không gửi tên, ảnh hay vị trí. Theo <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">điều khoản Gemini API</a>, nội dung gửi qua gói miễn phí có thể được Google dùng để cải thiện sản phẩm và có thể được người xem xét. Khoá được lưu mã hoá trên máy.</p></div>
   <h2>Sao lưu và chuyển sang máy mới</h2>
-  <div class="card"><p class="sm">Tạo tệp sao lưu cho hồ sơ <b>${h(ix)}</b>, mã hoá AES-256-GCM bằng mật khẩu riêng (tối thiểu 10 ký tự). Trên máy mới: cài Bự, tạo hồ sơ, rồi nhập tệp và mật khẩu. Không ai đọc được tệp nếu không có mật khẩu.</p>
+  <div class="card"><p class="sm">Tạo tệp sao lưu cho hồ sơ <b>${h(ix)}</b>, mã hoá AES-256-GCM bằng mật khẩu riêng (tối thiểu 10 ký tự). Trên máy mới: cài SKHOE, tạo hồ sơ, rồi nhập tệp và mật khẩu. Không ai đọc được tệp nếu không có mật khẩu.</p>
    <form id="ex" class="row"><input id="xp" type="password" minlength="10" required placeholder="Mật khẩu sao lưu" aria-label="Mật khẩu sao lưu" class="grow" autocomplete="new-password"><button class="btn pri">Tạo tệp</button></form>
    <div id="exOut"></div>
    <form id="im" class="grid2" style="margin-top:12px"><label class="f">Tệp sao lưu<input type="file" id="if" accept=".json,.bu,application/json"></label><label class="f">hoặc dán nội dung<textarea id="it" rows="2"></textarea></label><label class="f">Mật khẩu<input id="ip" type="password" required></label><button class="btn">Khôi phục vào hồ sơ này</button></form></div>
@@ -760,7 +760,7 @@ function vSet() {
   <div class="card sm"><ul><li>Không cần PIN hay vân tay: mở app là tập. Đổi lại, ai cầm được điện thoại đang mở khoá cũng xem được dữ liệu trong app. Hãy dùng khoá màn hình của điện thoại.</li><li>Dữ liệu từng hồ sơ nằm trên máy, mã hoá AES-256-GCM bằng ${isNative ? 'khoá trong Android Keystore (chip bảo mật của máy)' : 'khoá không xuất được của trình duyệt'}. Android không sao lưu dữ liệu app này ra ngoài.</li><li>Không máy chủ, không tài khoản, không quảng cáo, không theo dõi. Ảnh camera chỉ xử lý trong bộ nhớ, không ghi lại.</li></ul>
    <button class="btn" id="wipe" style="color:var(--red)">Xoá toàn bộ dữ liệu của mọi hồ sơ</button></div>
   <h2>Giới thiệu</h2>
-  <div class="card sm"><p>Bự ${isNative ? 'bản app Android' : 'bản web'}. Nhận diện tư thế: <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js" target="_blank" rel="noopener noreferrer">MediaPipe Pose Landmarker</a> (Google), chạy trên máy.</p>
+  <div class="card sm"><p>SKHOE ${isNative ? 'bản app Android' : 'bản web'}. Nhận diện tư thế: <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js" target="_blank" rel="noopener noreferrer">MediaPipe Pose Landmarker</a> (Google), chạy trên máy.</p>
    <p>Đồng hồ Huawei: kết nối trực tiếp cần <a href="https://developer.huawei.com/consumer/en/hms/huaweihealth/" target="_blank" rel="noopener noreferrer">Huawei Health Kit</a>, sẽ làm ở giai đoạn sau. Hiện nhập tay hoặc nhập tệp GPX/TCX.</p></div>`;
 }
 async function renameProfile(name) { const ix = await V.getIndex(), p = ix.profiles.find(x => x.id === PID); if (p) { p.name = name; await V.setIndex(ix); PNAME = name; } }
@@ -800,7 +800,7 @@ function bSet() {
     catch (err) { lbl('#gkst', 'Không dùng được khoá: ' + err.message); } };
   const gd = $('#gdel'); if (gd) gd.onclick = () => { s.gemKey = ''; s.gemModel = ''; save(); render(); };
   $('#ex').onsubmit = async e => { e.preventDefault(); const txt = await V.exportBackup({ ...D, settings: { ...D.settings, gemKey: '' } }, $('#xp').value); $('#xp').value = '';
-    const name = `bu-saoluu-${dkey(Date.now())}.json`; let dl = false;
+    const name = `skhoe-saoluu-${dkey(Date.now())}.json`; let dl = false;
     let where = ''; if (N) { try { where = (await N.saveFile({ name, text: txt })).path; dl = true; } catch (e) { toast(e.message); } }
     else try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; document.body.append(a); a.click(); a.remove(); dl = !inFrame; } catch {}
     $('#exOut').innerHTML = `<p class="sm">${dl ? 'Đã lưu tệp ' + h(where || name) + '. ' : ''}Bạn cũng có thể sao chép nội dung đã mã hoá:</p><div class="row"><button class="btn" id="cpy">Sao chép</button><span class="sm mut">${num(txt.length / 1024, 1)} KB</span></div>`;

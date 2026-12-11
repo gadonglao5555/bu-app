@@ -1,4 +1,4 @@
-# Đóng gói Bự thành APK Android (Capacitor) và đăng lên mục Releases của kho.
+# Đóng gói SKHOE thành APK Android (Capacitor) và đăng lên mục Releases của kho.
 # Khoá ký (keystore) KHÔNG nằm trong kho. Nếu có GitHub Secrets BU_KEYSTORE_B64 / BU_KEYSTORE_PASSWORD / BU_KEY_ALIAS
 # thì APK được ký bằng khoá cố định (cập nhật cài đè được). Không có thì ký bằng khoá debug tạm của máy build.
 name: Build APK
@@ -55,10 +55,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           N=${{ github.run_number }}
-          OUT="Bu-1.0.$N-$SIGN.apk"
+          OUT="SKHOE-1.0.$N-$SIGN.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$OUT"
           rm -f "$RUNNER_TEMP/bu-release.jks"
           SHA=$(sha256sum "$OUT" | cut -d' ' -f1)
           gh release create "apk-1.0.$N" "$OUT" --prerelease --target "$GITHUB_SHA" \
-            --title "Bự APK 1.0.$N ($SIGN)" \
-            --notes "APK Android cho Bự, build từ ${GITHUB_SHA::7} (nhánh ${GITHUB_REF_NAME}). Ký: $SIGN. SHA-256: $SHA"
+            --title "SKHOE APK 1.0.$N ($SIGN)" \
+            --notes "APK Android cho SKHOE, build từ ${GITHUB_SHA::7} (nhánh ${GITHUB_REF_NAME}). Ký: $SIGN. SHA-256: $SHA"

@@ -235,17 +235,39 @@ function aiPayload() {
     giao_an: (PROGRAMS.find(x => x.id === D.prog.id) || {}).name, muc_tieu_tuan: D.goals, dinh_duong_khuyen_nghi: r && !r.teen ? { kcal: Math.round(r.kcal), dam_g: Math.round(r.protein) } : null,
     loi_tu_the_14_ngay: fl, ky_luc: Object.fromEntries(Object.entries(D.pr).map(([k, v]) => [exName(k), `${v.w}kg×${v.r}`])), du_lieu_14_ngay: days };
 }
-// Gọi Gemini bằng khoá API của người dùng. json=true thì yêu cầu trả JSON.
-async function gemini(prompt, json) {
+// Gọi Gemini bằng khoá API của người dùng.
+// Nhanh: việc nhỏ (tính calo) dùng Flash-Lite + suy nghĩ "minimal"; phân tích dùng Flash + suy nghĩ "low" (mặc định Flash suy nghĩ medium/high nên chậm).
+// o.json: đòi JSON · o.fast: dùng Flash-Lite · o.onText: nhận chữ dần (stream) · o.max: số token tối đa · có hạn chờ.
+const thinkCfg = (m, fast) => { const v = +((m.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
+  if (v >= 3) return { thinkingLevel: fast && /lite/.test(m) ? 'minimal' : 'low' };
+  if (v >= 2.5) return /pro/.test(m) ? { thinkingBudget: 128 } : { thinkingBudget: 0 };
+  return null; };
+async function ensureModels() { const s = D.settings; if (!s.gemModel || s.gemLite === undefined) { const r = await geminiModels(s.gemKey); s.gemModel = r.main; s.gemLite = r.lite || ''; save(); } }
+async function gemini(prompt, o = {}) {
+  if (typeof o === 'boolean') o = { json: o };
   const s = D.settings; if (!s.gemKey) throw new Error('Chưa có khoá API Gemini (Cài đặt)');
-  const call = async m => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.gemKey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, maxOutputTokens: 2500, ...(json ? { responseMimeType: 'application/json' } : {}) } }) });
-  let res = await call(s.gemModel || 'gemini-flash-latest');
-  if (res.status === 404) { s.gemModel = await geminiModels(s.gemKey); res = await call(s.gemModel); }
+  await ensureModels();
+  const pickM = () => (o.fast && s.gemLite) || s.gemModel;
+  const call = async (m, think) => { const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), o.fast ? 25000 : 60000);
+    const tc = think ? thinkCfg(m, o.fast) : null, stream = !!o.onText;
+    try { return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`, { method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.gemKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.5, maxOutputTokens: o.max || 1200, ...(o.json ? { responseMimeType: 'application/json' } : {}), ...(tc ? { thinkingConfig: tc } : {}) } }) }); }
+    catch (e) { throw new Error(e.name === 'AbortError' ? 'AI trả lời quá lâu, mạng chậm hoặc máy chủ bận. Thử lại sau.' : 'Không có mạng'); }
+    finally { clearTimeout(tm); } };
+  let m = pickM(), res = await call(m, true);
+  if (res.status === 404) { const r = await geminiModels(s.gemKey); s.gemModel = r.main; s.gemLite = r.lite || ''; save(); m = pickM(); res = await call(m, true); }
+  if (res.status === 400) res = await call(m, false); // mô hình không nhận cấu hình suy nghĩ → gọi lại không kèm
   if (res.status === 429) throw new Error('Đã hết lượt miễn phí trong phút/ngày này, thử lại sau');
   if (!res.ok) throw new Error('Lỗi ' + res.status);
-  const j = await res.json(), text = (j.candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('').trim();
-  if (!text) throw new Error('Không có nội dung trả về');
+  const partsText = j => (j.candidates?.[0]?.content?.parts || []).filter(x => !x.thought).map(x => x.text || '').join('');
+  let text = '';
+  if (o.onText && res.body) { const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) { const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (line.startsWith('data:')) { try { text += partsText(JSON.parse(line.slice(5))); o.onText(text); } catch {} } } } }
+  else text = partsText(await res.json());
+  text = text.trim(); if (!text) throw new Error('Không có nội dung trả về');
   return text;
 }
 // Hỏi đồng ý một lần trước khi gửi dữ liệu tóm tắt tới Gemini
@@ -256,14 +278,14 @@ function withAIConsent(fn) {
 }
 async function deepAnalyze() {
   const s = D.settings, out = $('#aiOut'); if (!s.gemKey) { tab = 'set'; render(); toast('Thêm khoá API Gemini trong Cài đặt trước'); return; }
-  out.innerHTML = '<p class="sm mut">Đang phân tích…</p>';
+  out.innerHTML = '<p class="sm mut">⏳ AI đang đọc số liệu… (thường 3–10 giây)</p>';
   const teen = D.settings.profile.age < 18;
   const prompt = `Bạn là huấn luyện viên thể hình và dinh dưỡng có chuyên môn, nói tiếng Việt thân thiện, ngắn gọn. Dưới đây là số liệu tập luyện ẩn danh 14 ngày của một người dùng app SKHOE (JSON).
 Hãy: 1) Nhận xét xu hướng (tập, ăn, cân nặng) so với mục tiêu. 2) Chỉ ra 2–3 điểm tốt và 2–3 điểm cần sửa, có số liệu. 3) Đề xuất cụ thể cho 7 ngày tới (buổi tập, tạ/rep, ăn uống). 4) Cảnh báo an toàn nếu thấy dấu hiệu quá sức.
 Không chẩn đoán bệnh; khuyên đi khám khi có đau hoặc dấu hiệu bất thường.${teen ? ' Người dùng dưới 18 tuổi: không khuyên ăn kiêng hay thâm hụt calo, ưu tiên kỹ thuật và an toàn, có người lớn giám sát.' : ''} Nếu thiếu dữ liệu thì nói rõ. Dùng gạch đầu dòng, tối đa 250 từ.
 Dữ liệu: ${JSON.stringify(aiPayload())}`;
   try {
-    const text = await gemini(prompt);
+    const text = await gemini(prompt, { onText: t => { out.innerHTML = `<p class="sm mut">Đang viết…</p><div class="sm ai-out">${mdLite(t)}</div>`; } });
     D.ai = { ...(D.ai || {}), t: Date.now(), text, model: s.gemModel }; save(); showAI();
   } catch (e) { out.innerHTML = `<p class="sm" style="color:var(--red)">Không phân tích được: ${h(e.message)}</p>`; }
 }
@@ -561,10 +583,12 @@ async function aiCalc(name, serving) {
   const prompt = `Bạn là chuyên gia dinh dưỡng Việt Nam. Ước tính năng lượng và đa lượng cho món: "${name}", khẩu phần: "${serving || 'một suất thông thường ở Việt Nam'}".
 Dựa trên Bảng thành phần thực phẩm Việt Nam (Viện Dinh dưỡng Quốc gia) hoặc USDA FoodData Central, cách nấu phổ biến ở Việt Nam. Nếu khẩu phần mơ hồ, giả định suất thông dụng và nói rõ giả định.
 Trả về DUY NHẤT JSON: {"kcal":số,"dam":số gam,"tinh_bot":số gam,"beo":số gam,"khau_phan":"khẩu phần đã giả định, ngắn","ghi_chu":"1 câu tiếng Việt: giả định chính và mức sai số"}`;
-  const raw = await gemini(prompt, true), j = JSON.parse(raw.replace(/^```(json)?|```$/g, ''));
+  const ck = unacc(name + '|' + (serving || '')); D.calCache = D.calCache || {}; if (D.calCache[ck]) return D.calCache[ck];
+  const raw = await gemini(prompt, { json: true, fast: true, max: 300 }), j = JSON.parse(raw.replace(/^```(json)?|```$/g, ''));
   const n = v => Math.max(0, Math.round((+v || 0) * 10) / 10);
   if (!(+j.kcal > 0)) throw new Error('AI không ước tính được món này');
-  return { kcal: Math.round(+j.kcal), p: n(j.dam), c: n(j.tinh_bot), f: n(j.beo), sv: String(j.khau_phan || '').slice(0, 60), note: String(j.ghi_chu || '').slice(0, 200) };
+  const r = { kcal: Math.round(+j.kcal), p: n(j.dam), c: n(j.tinh_bot), f: n(j.beo), sv: String(j.khau_phan || '').slice(0, 60), note: String(j.ghi_chu || '').slice(0, 200) };
+  const keys = Object.keys(D.calCache); if (keys.length > 300) delete D.calCache[keys[0]]; D.calCache[ck] = r; return r;
 }
 function bindAdd(K, addEntry) {
   const box = $('#addCard'); if (!box) return;
@@ -644,7 +668,7 @@ function foodAIData(K) {
 }
 async function foodAI(kind) {
   const K = fdSel(), out = $('#faiOut'), teen = D.settings.profile.age < 18;
-  out.insertAdjacentHTML('afterbegin', '<p class="sm mut" id="faiWait">Đang hỏi AI…</p>');
+  out.insertAdjacentHTML('afterbegin', `<p class="sm mut" id="faiWait">⏳ AI đang ${kind === 'sug' ? 'lên thực đơn… (thường 5–15 giây)' : 'phân tích… chữ sẽ hiện dần'}</p>`);
   const safe = `Không chẩn đoán bệnh; nếu có bệnh lý (tiểu đường, gout, thận…) khuyên hỏi bác sĩ.${teen ? ' Người dùng dưới 18 tuổi: KHÔNG khuyên ăn kiêng, nhịn ăn hay thâm hụt calo; ưu tiên ăn đủ, đa dạng, có người lớn hỗ trợ.' : ''}`;
   const data = JSON.stringify(foodAIData(K));
   const prompt = kind === 'ana'
@@ -652,7 +676,7 @@ async function foodAI(kind) {
     : `Bạn là chuyên gia dinh dưỡng thể thao người Việt. Dựa vào JSON bên dưới, đề xuất thực đơn món Việt dễ nấu, dễ mua ${'${phan}'} để tổng ngày gần khuyến nghị calo và đạm (nếu có khuyến nghị). ${safe}
 Trả về DUY NHẤT JSON dạng {"loi_khuyen":"2–4 câu tiếng Việt giải thích","mon":[{"ten":"tên món","khau_phan":"lượng cụ thể, ví dụ 1 chén 150 g","bua":"sang|trua|toi|phu","kcal":0,"dam":0,"tinh_bot":0,"beo":0}]}. Số liệu dinh dưỡng ước tính theo bảng thành phần thực phẩm chuẩn (USDA hoặc Viện Dinh dưỡng Việt Nam), 3–8 món.\nDữ liệu: ${data}`.replace('${phan}', K === dkey(Date.now()) && foodDay(K).length ? 'cho các bữa còn lại trong ngày (dựa vào giờ hiện tại và món đã ăn)' : 'cho cả ngày');
   try {
-    const raw = await gemini(prompt, kind === 'sug'); let rec = { id: uid(), t: Date.now(), d: K, kind, model: D.settings.gemModel };
+    const w0 = $('#faiWait'); const raw = await gemini(prompt, kind === 'sug' ? { json: true, max: 1000 } : { onText: t => { if (w0) { w0.style.whiteSpace = 'pre-wrap'; w0.innerHTML = mdLite(t); } } }); let rec = { id: uid(), t: Date.now(), d: K, kind, model: D.settings.gemModel };
     if (kind === 'sug') { try { const j = JSON.parse(raw.replace(/^```(json)?|```$/g, '')); rec.text = String(j.loi_khuyen || '');
         rec.items = (Array.isArray(j.mon) ? j.mon : []).slice(0, 10).map(m => ({ ten: String(m.ten || '').slice(0, 80), khau_phan: String(m.khau_phan || '').slice(0, 60), bua: MEALS.some(x => x[0] === m.bua) ? m.bua : 'phu', kcal: +m.kcal || 0, dam: +m.dam || 0, tinh_bot: +m.tinh_bot || 0, beo: +m.beo || 0 })).filter(m => m.ten); }
       catch { rec.text = raw; } }
@@ -668,7 +692,7 @@ function bFood() {
   const add = (o, q, m, quiet) => { D.food.push({ id: uid(), d: K, t: fdTime(K), q, m: m || mealNow(), ...o }); if (!quiet) { save(); render(); toast('Đã thêm'); } };
   bindAdd(K, add);
   const fm = $('#fMiss'); if (fm) fm.onclick = () => withAIConsent(async () => { const xs = foodDay(K).filter(f => f.p == null); fm.disabled = true; fm.textContent = 'Đang tính…';
-    try { for (const f of xs) { const r = await aiCalc(f.n, ''); Object.assign(f, { p: r.p, c: r.c, f: r.f, ai: 1 }); } save(); render(); toast('Đã ước tính xong'); }
+    try { const rs = await Promise.all(xs.map(f => aiCalc(f.n, ''))); xs.forEach((f, i) => Object.assign(f, { p: rs[i].p, c: rs[i].c, f: rs[i].f, ai: 1 })); save(); render(); toast('Đã ước tính xong'); }
     catch (e) { save(); fm.disabled = false; fm.textContent = '✨ Thử lại'; $('#fMissMsg').textContent = 'Không tính được: ' + e.message; } });
   app.querySelectorAll('[data-fdel]').forEach(b => b.onclick = () => { D.food = D.food.filter(f => f.id !== b.dataset.fdel); save(); render(); });
   const ms = $('#msave'); if (ms) ms.onsubmit = e => { e.preventDefault(); D.meals = [...(D.meals || []), { n: $('#mname').value.trim().slice(0, 40), items: foodDay(K).map(({ n, kcal, p, c, f, q, m }) => ({ n, kcal, p, c, f, q, m })) }]; save(); render(); toast('Đã lưu thực đơn mẫu'); };
@@ -951,7 +975,7 @@ function vSet() {
   <div class="card"><p class="sm">Bản tổng hợp hằng ngày ở trang Tổng kết luôn chạy trên máy, không cần mạng. Nút "Phân tích sâu" dùng Google Gemini (gói miễn phí) với khoá API của chính bạn.</p>
    <ol class="sm"><li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>, đăng nhập Google, bấm "Create API key".</li><li>Sao chép khoá, dán vào ô dưới, bấm "Lưu và kiểm tra".</li></ol>
    <form id="gk" class="row"><input id="gkey" type="password" class="grow" placeholder="${s.gemKey ? 'Đã lưu khoá (dán khoá mới để thay)' : 'Khoá API Gemini'}" autocomplete="off" aria-label="Khoá API Gemini"><button class="btn pri">Lưu và kiểm tra</button></form>
-   <p class="sm mut" id="gkst">${s.gemKey ? 'Đã có khoá' + (s.gemModel ? ' · mô hình ' + h(s.gemModel) : '') : 'Chưa có khoá.'}</p>${s.gemKey ? '<button class="btn" id="gdel">Xoá khoá</button>' : ''}
+   <p class="sm mut" id="gkst">${s.gemKey ? 'Đã có khoá' + (s.gemModel ? ' · phân tích: ' + h(s.gemModel) + (s.gemLite ? ' · tính nhanh: ' + h(s.gemLite) : '') : '') : 'Chưa có khoá.'}</p>${s.gemKey ? '<button class="btn" id="gdel">Xoá khoá</button>' : ''}
    <p class="note">Khi bấm "Phân tích sâu", app chỉ gửi số liệu tóm tắt (tuổi, giới tính, cân nặng, mục tiêu, số rep, buổi tập, calo…), không gửi tên, ảnh hay vị trí. Theo <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">điều khoản Gemini API</a>, nội dung gửi qua gói miễn phí có thể được Google dùng để cải thiện sản phẩm và có thể được người xem xét. Khoá được lưu mã hoá trên máy.</p></div>
   <h2>Sao lưu và chuyển sang máy mới</h2>
   <div class="card"><p class="sm">Tạo tệp sao lưu cho hồ sơ <b>${h(ix)}</b>, mã hoá AES-256-GCM bằng mật khẩu riêng (tối thiểu 10 ký tự). Trên máy mới: cài SKHOE, tạo hồ sơ, rồi nhập tệp và mật khẩu. Không ai đọc được tệp nếu không có mật khẩu.</p>
@@ -970,9 +994,12 @@ async function geminiModels(key) {
   const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
   if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? 'Khoá không hợp lệ' : 'Lỗi ' + r.status);
   const j = await r.json(); const ms = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''));
-  const fl = ms.filter(m => /flash/.test(m) && !/(image|tts|live|audio|thinking|exp|preview|lite)/.test(m));
-  const score = m => (m.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1] * 1;
-  return (fl.sort((a, b) => score(b) - score(a))[0]) || ms.find(m => /flash/.test(m)) || ms[0];
+  const ok = m => !/(image|tts|live|audio|thinking|exp|preview|robotics|embedding|latest)/.test(m);
+  const score = m => +((m.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]);
+  const best = xs => xs.sort((a, b) => score(b) - score(a))[0];
+  const main = best(ms.filter(m => /flash/.test(m) && !/lite/.test(m) && ok(m))) || ms.find(m => /flash/.test(m)) || ms[0];
+  const lite = best(ms.filter(m => /flash-lite/.test(m) && ok(m))) || '';
+  return { main, lite };
 }
 function bSet() {
   vSetAsync(); const s = D.settings;
@@ -998,9 +1025,9 @@ function bSet() {
   $('#sa').onchange = e => { s.profile.age = +e.target.value || 40; save(); };
   $('#sx').onchange = e => { s.profile.sex = e.target.value; save(); };
   $('#gk').onsubmit = async e => { e.preventDefault(); const k = $('#gkey').value.trim() || s.gemKey; if (!k) return; lbl('#gkst', 'Đang kiểm tra…');
-    try { const m = await geminiModels(k); s.gemKey = k; s.gemModel = m; await saveNow(); $('#gkey').value = ''; lbl('#gkst', 'Khoá dùng được · mô hình ' + m); }
+    try { const m = await geminiModels(k); s.gemKey = k; s.gemModel = m.main; s.gemLite = m.lite; await saveNow(); $('#gkey').value = ''; lbl('#gkst', 'Khoá dùng được · phân tích: ' + m.main + (m.lite ? ' · tính nhanh: ' + m.lite : '')); }
     catch (err) { lbl('#gkst', 'Không dùng được khoá: ' + err.message); } };
-  const gd = $('#gdel'); if (gd) gd.onclick = () => { s.gemKey = ''; s.gemModel = ''; save(); render(); };
+  const gd = $('#gdel'); if (gd) gd.onclick = () => { s.gemKey = ''; s.gemModel = ''; s.gemLite = undefined; save(); render(); };
   $('#ex').onsubmit = async e => { e.preventDefault(); const txt = await V.exportBackup({ ...D, settings: { ...D.settings, gemKey: '' } }, $('#xp').value); $('#xp').value = '';
     const name = `skhoe-saoluu-${dkey(Date.now())}.json`; let dl = false;
     let where = ''; if (N) { try { where = (await N.saveFile({ name, text: txt })).path; dl = true; } catch (e) { toast(e.message); } }

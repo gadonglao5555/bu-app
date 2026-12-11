@@ -59,7 +59,8 @@ jobs:
           if [ "$SIGN" = release ]; then OUT="SKHOE-1.0.$N.apk"; TITLE="SKHOE APK 1.0.$N (khoá thật, cài đè được)";
           else OUT="SKHOE-1.0.$N-debug-KHONG-CAI-DE.apk"; TITLE="⚠️ SKHOE APK 1.0.$N (khoá debug, phải gỡ bản cũ)"; fi
           cp android/app/build/outputs/apk/release/app-release.apk "$OUT"
-          CERT=$("$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$OUT" 2>/dev/null | grep -m1 'SHA-256 digest' | awk '{print $NF}' || true)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          CERT=$("$BT/apksigner" verify --print-certs "$OUT" 2>/dev/null | grep -m1 'SHA-256 digest' | awk '{print $NF}' || true)
           echo "Chứng chỉ ký SHA-256: $CERT"
           rm -f "$RUNNER_TEMP/bu-release.jks"
           SHA=$(sha256sum "$OUT" | cut -d' ' -f1)

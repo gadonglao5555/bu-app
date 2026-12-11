@@ -72,6 +72,18 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue);outline:none}
 .pick b{font-size:16px}.pick span{font-size:14px;color:var(--mut);white-space:nowrap}
 .pick.add{border-style:dashed;color:var(--blue);font-weight:700}
 .sel{border:2px solid var(--ink);border-radius:16px;padding:12px;margin-top:10px}
+.hint{font-size:14px;line-height:1.55;color:var(--mut);background:var(--bg);border-radius:12px;padding:10px 12px;margin-top:8px}
+.hint b{color:var(--ink)}.hint i{color:var(--ink);font-style:normal;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:0 5px}
+textarea#mTxt{font-size:18px;line-height:1.6}
+tr.tot td{border-top:2px solid var(--ink);border-bottom:0}
+/* ô chỉ số tổng hợp */
+.ktiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.kt{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;gap:1px}
+.kt .k{font-size:13px;color:var(--mut);font-weight:600}.kt b{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}.kt .t{font-size:13px;color:var(--mut)}
+.kt .meter{height:7px;margin-top:4px}
+.kt.ok{border-left-color:var(--ok)}.kt.ok .meter i{background:var(--ok)}.kt.mid{border-left-color:var(--warn)}.kt.mid .meter i{background:var(--warn)}.kt.low{border-left-color:var(--line)}.kt.bad{border-left-color:var(--red)}
+.sec{padding:4px 0 8px;border-bottom:1px solid var(--line)}.sec:last-of-type{border:0}
+.sec h4{margin:6px 0 2px;font-size:16px}.sec ul{margin:0;padding-left:20px;font-size:15px}.sec li{margin:3px 0}
 input[type=checkbox]{width:26px;height:26px;min-height:0;accent-color:var(--red)}
 .stat{display:grid;gap:2px}
 .stat .v{font-size:clamp(26px,8vw,34px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}

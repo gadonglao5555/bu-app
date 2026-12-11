@@ -8,6 +8,7 @@ export const SRC = {
   helms: ['Helms và cs. 2014 — Dinh dưỡng khi giảm mỡ giữ cơ (JISSN)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4033492/'],
   navy: ['Công thức ước tính % mỡ của Hải quân Mỹ (Hodgdon & Beckett 1984)', 'https://med.libretexts.org/Courses/Irvine_Valley_College/Physiology_Labs_at_Home/03:_Anthropometrics/3.02:_Part_B-_Circumference_Measures/3.2.04:_Part_B4-_The_U.S._Navy_body_fat_estimation_formula'],
   usda: ['USDA FoodData Central — thành phần thực phẩm', 'https://fdc.nal.usda.gov/'],
+  longchau: ['Nhà thuốc Long Châu — Bảng calo các món ăn chế biến sẵn (chỉ có calo)', 'https://nhathuoclongchau.com.vn/bai-viet/bang-calo-thuc-pham-thong-dung-cho-nguoi-giam-can.html'],
 };
 
 export const ACT = [[1.2, 'Ít vận động'], [1.375, 'Nhẹ (1–3 buổi/tuần)'], [1.55, 'Vừa (3–5 buổi/tuần)'], [1.725, 'Nhiều (6–7 buổi/tuần)']];
@@ -86,4 +87,22 @@ export const FOODS = [
   ['Rau xanh luộc', '1 đĩa 150 g', 35, 4.5, 5.6, 0.4],
   ['Dầu ăn', '1 muỗng canh (14 g)', 124, 0, 0, 14],
   ['Whey protein', '1 muỗng (xem nhãn)', 120, 24, 3, 1.5],
+];
+
+// Món Việt chế biến sẵn: [tên, khẩu phần, kcal, null, null, null] — nguồn chỉ có calo (SRC.longchau, cùng số liệu với Pharmacity),
+// nên đạm/tinh bột/chất béo để trống; người dùng bấm AI để ước tính nếu cần. Không tự bịa số.
+export const DISHES = [
+  ['Phở', '1 tô', 450, null, null, null],
+  ['Bún bò Huế', '1 tô', 482, null, null, null],
+  ['Bún riêu', '1 tô', 490, null, null, null],
+  ['Bún mắm', '1 tô', 480, null, null, null],
+  ['Hủ tiếu mì', '1 tô', 410, null, null, null],
+  ['Hủ tiếu xào', '1 tô', 646, null, null, null],
+  ['Cháo lòng', '1 tô', 412, null, null, null],
+  ['Cơm tấm bì chả', '1 phần', 600, null, null, null],
+  ['Cơm thịt kho tàu', '1 phần', 650, null, null, null],
+  ['Cơm sườn nướng', '1 phần', 411, null, null, null],
+  ['Bánh mì chả lụa', '1 ổ', 400, null, null, null],
+  ['Bánh bao', '1 cái', 328, null, null, null],
+  ['Gà rán', '100 g', 221, null, null, null],
 ];

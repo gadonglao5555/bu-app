@@ -21,6 +21,7 @@ const ICON = {
   run: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="14" cy="4" r="2"/><path d="M6 21l3-6 3 2 1 5M9 15l2-6 4 3 3 1M11 9L7 10l-2 3"/></svg>',
   body: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 9a4 4 0 0 1 8 0M12 9l2-2"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg>',
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
 };
 const inFrame = (() => { try { return window.top !== window.self; } catch { return true; } })();
@@ -29,7 +30,7 @@ const inFrame = (() => { try { return window.top !== window.self; } catch { retu
 const DEF = () => ({ v: 2, settings: { voice: true, voiceVol: 1, voiceRate: 1.05, voicePitch: 1, voiceName: '', dialect: 'bac', delegate: 'CPU', diag: true, rest: 120, countShallow: false,
     sens: 3, aiSens: 3, distSrc: 'auto', gemKey: '', gemModel: '', profile: { age: 40, weight: 70, height: 170, sex: 'Nam' } },
   goals: { reps: 100, gymWeek: 3, kmWeek: 15, weight: 68, remind: '18:30' },
-  goal: { type: 'gain', act: 1.375, target: 0, targetBF: 0, waist: 0, neck: 0, hip: 0 }, food: [], ai: {},
+  goal: { type: 'gain', act: 1.375, target: 0, targetBF: 0, waist: 0, neck: 0, hip: 0 }, food: [], ai: {}, foodAI: [], meals: [], notes: [],
   sessions: [], gym: [], runs: [], body: [], pr: {}, prog: { id: 'ss', day: 0, tm: { squat: 80, bench: 60, dead: 100, ohp: 40 }, week: 1 }, cur: null });
 const merge = d => { const b = DEF(); d = d || {}; return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}), profile: { ...b.settings.profile, ...((d.settings || {}).profile || {}) } },
   goals: { ...b.goals, ...(d.goals || {}) }, goal: { ...b.goal, ...(d.goal || {}) }, prog: { ...b.prog, ...(d.prog || {}) } }; };
@@ -112,9 +113,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && D &
 
 // ---------- Khung ----------
 let PNAME = '', PCOL = COLORS[0];
-async function start() { const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0]; tab = location.hash.slice(1) || 'sum'; if (!['sum', 'ai', 'gym', 'run', 'body', 'set'].includes(tab)) tab = 'sum'; render(); remindLoop(); }
+async function start() { const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0]; tab = location.hash.slice(1) || 'sum'; if (!['sum', 'ai', 'gym', 'run', 'body', 'note', 'set'].includes(tab)) tab = 'sum'; render(); remindLoop(); }
 function shell(inner) {
-  const T = [['sum', 'Tổng kết'], ['ai', 'Đếm AI'], ['gym', 'Gym'], ['run', 'Chạy bộ'], ['body', 'Cơ thể']];
+  const T = [['sum', 'Tổng kết'], ['ai', 'Đếm AI'], ['gym', 'Gym'], ['run', 'Chạy bộ'], ['body', 'Cơ thể'], ['note', 'Ghi chú']];
   return `<header class="top"><div class="logo">S<b>KHOE</b></div><div class="sp"></div>
    <button class="ib" data-go="set" aria-label="Cài đặt">${ICON.gear}</button><button class="ib" id="pfBtn" aria-label="Đổi người tập"><span class="av" style="background:${h(PCOL)}">${h((PNAME || '?')[0].toUpperCase())}</span></button></header>
    <main id="main">${inner}</main>
@@ -124,14 +125,14 @@ function shell(inner) {
 function render() {
   if (!D) return lockScreen();
   if (tab !== 'ai') stopCam();
-  const V2 = { sum: vSum, ai: vAI, gym: vGym, run: vRun, body: vBody, set: vSet }[tab];
+  const V2 = { sum: vSum, ai: vAI, gym: vGym, run: vRun, body: vBody, note: vNote, set: vSet }[tab];
   app.innerHTML = shell(V2());
   app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { tab = b.dataset.go; history.replaceState(null, '', '#' + tab); render(); window.scrollTo(0, 0); });
   $('#pfBtn').onclick = async () => { await saveNow(); stopCam(); pickProfile(); };
-  ({ sum: bSum, ai: bAI, gym: bGym, run: bRun, body: bBody, set: bSet })[tab]?.();
+  ({ sum: bSum, ai: bAI, gym: bGym, run: bRun, body: bBody, note: bNote, set: bSet })[tab]?.();
   restUI();
 }
-window.addEventListener('hashchange', () => { if (!D) return; const t = location.hash.slice(1); if (t && t !== tab && ['sum', 'ai', 'gym', 'run', 'body', 'set'].includes(t)) { tab = t; render(); } });
+window.addEventListener('hashchange', () => { if (!D) return; const t = location.hash.slice(1); if (t && t !== tab && ['sum', 'ai', 'gym', 'run', 'body', 'note', 'set'].includes(t)) { tab = t; render(); } });
 const bindChips = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b.dataset.v));
 
 // ---------- Tổng kết ----------
@@ -234,6 +235,25 @@ function aiPayload() {
     giao_an: (PROGRAMS.find(x => x.id === D.prog.id) || {}).name, muc_tieu_tuan: D.goals, dinh_duong_khuyen_nghi: r && !r.teen ? { kcal: Math.round(r.kcal), dam_g: Math.round(r.protein) } : null,
     loi_tu_the_14_ngay: fl, ky_luc: Object.fromEntries(Object.entries(D.pr).map(([k, v]) => [exName(k), `${v.w}kg×${v.r}`])), du_lieu_14_ngay: days };
 }
+// Gọi Gemini bằng khoá API của người dùng. json=true thì yêu cầu trả JSON.
+async function gemini(prompt, json) {
+  const s = D.settings; if (!s.gemKey) throw new Error('Chưa có khoá API Gemini (Cài đặt)');
+  const call = async m => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.gemKey },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, maxOutputTokens: 2500, ...(json ? { responseMimeType: 'application/json' } : {}) } }) });
+  let res = await call(s.gemModel || 'gemini-flash-latest');
+  if (res.status === 404) { s.gemModel = await geminiModels(s.gemKey); res = await call(s.gemModel); }
+  if (res.status === 429) throw new Error('Đã hết lượt miễn phí trong phút/ngày này, thử lại sau');
+  if (!res.ok) throw new Error('Lỗi ' + res.status);
+  const j = await res.json(), text = (j.candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('').trim();
+  if (!text) throw new Error('Không có nội dung trả về');
+  return text;
+}
+// Hỏi đồng ý một lần trước khi gửi dữ liệu tóm tắt tới Gemini
+function withAIConsent(fn) {
+  if (!D.settings.gemKey) { tab = 'set'; history.replaceState(null, '', '#set'); render(); toast('Thêm khoá API Gemini trong Cài đặt trước'); return; }
+  if (D.ai?.ok) return fn();
+  confirmDlg('Gửi số liệu tóm tắt (không có tên, ảnh, vị trí) tới Google Gemini để phân tích? Ở gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm.', () => { D.ai = { ...(D.ai || {}), ok: true }; save(); fn(); });
+}
 async function deepAnalyze() {
   const s = D.settings, out = $('#aiOut'); if (!s.gemKey) { tab = 'set'; render(); toast('Thêm khoá API Gemini trong Cài đặt trước'); return; }
   out.innerHTML = '<p class="sm mut">Đang phân tích…</p>';
@@ -243,15 +263,8 @@ Hãy: 1) Nhận xét xu hướng (tập, ăn, cân nặng) so với mục tiêu.
 Không chẩn đoán bệnh; khuyên đi khám khi có đau hoặc dấu hiệu bất thường.${teen ? ' Người dùng dưới 18 tuổi: không khuyên ăn kiêng hay thâm hụt calo, ưu tiên kỹ thuật và an toàn, có người lớn giám sát.' : ''} Nếu thiếu dữ liệu thì nói rõ. Dùng gạch đầu dòng, tối đa 250 từ.
 Dữ liệu: ${JSON.stringify(aiPayload())}`;
   try {
-    const call = async m => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.gemKey },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, maxOutputTokens: 1500 } }) });
-    let res = await call(s.gemModel || 'gemini-flash-latest');
-    if (res.status === 404) { s.gemModel = await geminiModels(s.gemKey); res = await call(s.gemModel); }
-    if (res.status === 429) throw new Error('Đã hết lượt miễn phí trong phút/ngày này, thử lại sau');
-    if (!res.ok) throw new Error('Lỗi ' + res.status);
-    const j = await res.json(), text = (j.candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('').trim();
-    if (!text) throw new Error('Không có nội dung trả về');
-    D.ai = { t: Date.now(), text, model: s.gemModel }; save(); showAI();
+    const text = await gemini(prompt);
+    D.ai = { ...(D.ai || {}), t: Date.now(), text, model: s.gemModel }; save(); showAI();
   } catch (e) { out.innerHTML = `<p class="sm" style="color:var(--red)">Không phân tích được: ${h(e.message)}</p>`; }
 }
 const mdLite = t => h(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*[\*\-]\s+/gm, '• ');
@@ -263,8 +276,7 @@ function summaryCard() {
 }
 function bSummary() {
   showAI();
-  const b = $('#aiGo'); if (b) b.onclick = () => { if (D.ai?.ok) return deepAnalyze();
-    confirmDlg('Gửi số liệu tập luyện tóm tắt (không có tên, ảnh, vị trí) tới Google Gemini để phân tích? Ở gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm.', () => { D.ai = { ...(D.ai || {}), ok: true }; save(); deepAnalyze(); }); };
+  const b = $('#aiGo'); if (b) b.onclick = () => withAIConsent(deepAnalyze);
 }
 
 // ---------- Đếm AI ----------
@@ -488,23 +500,96 @@ function vGoal() {
     <button class="btn ${D.prog.id === rec ? '' : 'pri'}" data-pick="${rec}">${D.prog.id === rec ? 'Đang theo giáo án này' : 'Theo giáo án này'}</button> <button class="btn" data-sub="prog">Xem chi tiết lộ trình</button></div>`;
 }
 const foodDay = (k = dkey(Date.now())) => D.food.filter(f => f.d === k);
-const sumFood = arr => arr.reduce((a, f) => ({ kcal: a.kcal + f.kcal * f.q, p: a.p + f.p * f.q, c: a.c + f.c * f.q, f: a.f + f.f * f.q }), { kcal: 0, p: 0, c: 0, f: 0 });
+const sumFood = arr => arr.reduce((a, f) => ({ kcal: a.kcal + f.kcal * f.q, p: a.p + f.p * f.q, c: a.c + (f.c || 0) * f.q, f: a.f + (f.f || 0) * f.q }), { kcal: 0, p: 0, c: 0, f: 0 });
+const MEALS = [['sang', 'Bữa sáng'], ['trua', 'Bữa trưa'], ['toi', 'Bữa tối'], ['phu', 'Bữa phụ']];
+const mealNow = () => { const x = new Date().getHours(); return x < 10 ? 'sang' : x < 14 ? 'trua' : x >= 17 && x < 21 ? 'toi' : 'phu'; };
+const fdSel = () => sub.fd || dkey(Date.now());
+const fdShift = (k, n) => { const d = new Date(k + 'T12:00:00'); d.setDate(d.getDate() + n); return dkey(d); };
+const fdLabel = k => k === dkey(Date.now()) ? 'Hôm nay' : k === fdShift(dkey(Date.now()), -1) ? 'Hôm qua' : new Date(k + 'T12:00:00').toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' });
+const fdTime = k => k === dkey(Date.now()) ? Date.now() : new Date(k + 'T12:00:00').getTime();
 function vFood() {
-  const r = planNow(), t = sumFood(foodDay()), tgt = r && !r.teen ? r : null;
+  const K = fdSel(), today = K === dkey(Date.now()), r = planNow(), items = foodDay(K), t = sumFood(items), tgt = r && !r.teen ? r : null;
   const bar = (n, v, m, u) => `<div class="sm">${n}: <b>${num(v)}</b>${m ? ` / ${num(m)}` : ''} ${u}</div>${m ? `<div class="meter"><i style="width:${Math.min(100, Math.round(v / m * 100))}%"></i></div>` : ''}`;
-  const days7 = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - i); return sumFood(foodDay(dkey(d))); }).filter(x => x.kcal);
+  const days7 = [...Array(7)].map((_, i) => sumFood(foodDay(fdShift(K, -i)))).filter(x => x.kcal);
   const avg = days7.length ? sumFood(days7.map(x => ({ kcal: x.kcal / days7.length, p: x.p / days7.length, c: x.c / days7.length, f: x.f / days7.length, q: 1 }))) : null;
   const recent = [...new Map(D.food.slice(-40).reverse().map(f => [f.n, f])).values()].slice(0, 6);
-  return `<div class="card">${bar('Năng lượng', t.kcal, tgt?.kcal, 'kcal')}${bar('Đạm', t.p, tgt?.protein, 'g')}${bar('Tinh bột', t.c, tgt?.carb, 'g')}${bar('Chất béo', t.f, tgt?.fat, 'g')}
-    ${tgt ? `<p class="sm mut">${t.p < tgt.protein * 0.8 ? `Còn thiếu khoảng ${num(tgt.protein - t.p)} g đạm, ví dụ ${num((tgt.protein - t.p) / 31 * 100)} g ức gà hoặc ${Math.ceil((tgt.protein - t.p) / 6.3)} quả trứng.` : 'Đạm hôm nay ổn.'}</p>` : '<p class="sm mut">Đặt mục tiêu ở mục "Mục tiêu" để có con số cần đạt.</p>'}
-    ${avg ? `<p class="sm mut">Trung bình ${days7.length} ngày có ghi gần đây: ${num(avg.kcal)} kcal, ${num(avg.p)} g đạm/ngày.</p>` : ''}</div>
+  const hist = [...Array(14)].map((_, i) => fdShift(dkey(Date.now()), -i)).map(k => ({ k, n: foodDay(k).length, ...sumFood(foodDay(k)) })).filter(x => x.n);
+  const ais = (D.foodAI || []).filter(a => a.d === K).slice(-3).reverse();
+  return `<div class="row" style="margin:6px 0"><button class="btn" data-fdn="-1" aria-label="Ngày trước">‹</button><b class="grow" style="text-align:center">${h(fdLabel(K))} · ${h(new Date(K + 'T12:00:00').toLocaleDateString('vi-VN'))}</b><button class="btn" data-fdn="1" aria-label="Ngày sau" ${today ? 'disabled' : ''}>›</button></div>
+   ${today ? '' : '<button class="btn wide" data-fdn="0">Về hôm nay</button>'}
+   <div class="card">${bar('Năng lượng', t.kcal, tgt?.kcal, 'kcal')}${bar('Đạm', t.p, tgt?.protein, 'g')}${bar('Tinh bột', t.c, tgt?.carb, 'g')}${bar('Chất béo', t.f, tgt?.fat, 'g')}
+    ${tgt ? `<p class="sm mut">${t.p < tgt.protein * 0.8 ? `Còn thiếu khoảng ${num(tgt.protein - t.p)} g đạm, ví dụ ${num((tgt.protein - t.p) / 31 * 100)} g ức gà hoặc ${Math.ceil((tgt.protein - t.p) / 6.3)} quả trứng.` : 'Đạm ngày này ổn.'}</p>` : '<p class="sm mut">Đặt mục tiêu ở mục "Mục tiêu" để có con số cần đạt.</p>'}
+    ${avg ? `<p class="sm mut">Trung bình ${days7.length} ngày có ghi (7 ngày tới ngày này): ${num(avg.kcal)} kcal, ${num(avg.p)} g đạm/ngày.</p>` : ''}</div>
+   <h2>Khẩu phần ${h(fdLabel(K).toLowerCase())}</h2><div class="card list">${items.length ? MEALS.map(([m, mn]) => { const xs = items.filter(f => (f.m || 'phu') === m); if (!xs.length) return ''; const st = sumFood(xs);
+      return `<div class="sm mut" style="padding-top:8px"><b>${mn}</b> · ${num(st.kcal)} kcal · ${num(st.p)} g đạm</div>` + xs.map(f => `<div class="it"><div class="grow"><b>${h(f.n)}</b> ×${num(f.q, 1)}<br><span class="sm mut">${num(f.kcal * f.q)} kcal · ${num(f.p * f.q, 1)} g đạm${f.ai ? ' · AI đề xuất' : ''}</span></div><button class="ib" data-fdel="${h(f.id)}" aria-label="Xoá">✕</button></div>`).join(''); }).join('') : '<p class="mut">Chưa ghi món nào.</p>'}</div>
    <div class="card"><h3>Thêm món</h3><form id="fa" class="grid2"><label class="f" style="grid-column:1/-1">Món<select id="fs">${PL.FOODS.map((f, i) => `<option value="${i}">${h(f[0])} — ${h(f[1])} (${f[2]} kcal, ${f[3]} g đạm)</option>`).join('')}</select></label>
-     <label class="f">Số khẩu phần<input id="fq" inputmode="decimal" value="1"></label><button class="btn pri">Thêm</button></form>
+     <label class="f">Bữa<select id="fm">${MEALS.map(([m, n]) => `<option value="${m}" ${m === mealNow() ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+     <label class="f">Số khẩu phần<input id="fq" inputmode="decimal" value="1"></label><button class="btn pri" style="grid-column:1/-1">Thêm</button></form>
     ${recent.length ? `<p class="sm mut" style="margin-top:8px">Món hay ăn:</p><div class="chips">${recent.map((f, i) => `<button class="chip" data-fre="${i}">${h(f.n)}</button>`).join('')}</div>` : ''}
     <details style="margin-top:8px"><summary class="sm">Món khác (tự nhập theo nhãn)</summary><form id="fc" class="grid2" style="margin-top:6px"><label class="f" style="grid-column:1/-1">Tên món<input id="fcn" required></label>
      <label class="f">kcal<input id="fck" inputmode="decimal" required></label><label class="f">Đạm (g)<input id="fcp" inputmode="decimal"></label><label class="f">Tinh bột (g)<input id="fcc" inputmode="decimal"></label><label class="f">Chất béo (g)<input id="fcf" inputmode="decimal"></label><button class="btn" style="grid-column:1/-1">Thêm món này</button></form></details>
     <p class="sm mut">Số liệu thực phẩm gần đúng theo ${srcLinks(['usda'])}; món nhà nấu (dầu mỡ, nước sốt) có thể chênh 10–30%.</p></div>
-   <h2>Hôm nay đã ăn</h2><div class="card list">${foodDay().map(f => `<div class="it"><div class="grow"><b>${h(f.n)}</b> ×${num(f.q, 1)}<br><span class="sm mut">${num(f.kcal * f.q)} kcal · ${num(f.p * f.q, 1)} g đạm</span></div><button class="ib" data-fdel="${h(f.id)}" aria-label="Xoá">✕</button></div>`).join('') || '<p class="mut">Chưa ghi món nào.</p>'}</div>`;
+   <div class="card"><h3>Thực đơn mẫu đã lưu</h3><p class="sm mut">Lưu khẩu phần của một ngày thành mẫu, hôm sau bấm một lần là ghi lại cả ngày.</p>
+    ${(D.meals || []).map((m, i) => `<div class="row" style="margin:6px 0"><span class="grow sm"><b>${h(m.n)}</b> · ${m.items.length} món · ${num(sumFood(m.items).kcal)} kcal</span><button class="btn" data-mapply="${i}">Ghi vào ngày này</button><button class="ib" data-mdel="${i}" aria-label="Xoá mẫu">✕</button></div>`).join('') || '<p class="sm mut">Chưa có mẫu nào.</p>'}
+    ${items.length ? `<form id="msave" class="row" style="margin-top:8px"><input id="mname" class="grow" placeholder="Tên mẫu, ví dụ: Ngày tập" aria-label="Tên thực đơn mẫu" required><button class="btn">Lưu ngày này làm mẫu</button></form>` : ''}</div>
+   <div class="card"><h3>AI dinh dưỡng (Gemini)</h3><p class="sm mut">Dùng khoá API Gemini của bạn. Chỉ gửi món ăn, số liệu calo/đạm, tuổi, giới tính, cân nặng và mục tiêu; không gửi tên hay ảnh.</p>
+    <div class="row"><button class="btn pri grow" id="faiA">Phân tích khẩu phần</button><button class="btn grow" id="faiS">Đề xuất thực đơn</button></div>
+    <div id="faiOut" style="margin-top:8px">${ais.map(aiFoodHTML).join('')}</div></div>
+   ${hist.length ? `<h2>Lịch sử 14 ngày</h2><div class="card scroll"><table><thead><tr><th>Ngày</th><th class="n">Món</th><th class="n">kcal</th><th class="n">Đạm</th></tr></thead><tbody>${hist.map(x => `<tr data-fdk="${x.k}" style="cursor:pointer"><td>${h(fdLabel(x.k))}</td><td class="n">${x.n}</td><td class="n">${num(x.kcal)}</td><td class="n">${num(x.p)} g</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+}
+function aiFoodHTML(a) {
+  const i = (D.foodAI || []).indexOf(a);
+  const items = (a.items || []).map((f, j) => `<div class="it"><div class="grow"><b>${h(f.ten)}</b> <span class="sm mut">${h(f.khau_phan || '')}</span><br><span class="sm mut">${h((MEALS.find(m => m[0] === f.bua) || [, 'Bữa phụ'])[1])} · ${num(f.kcal)} kcal · ${num(f.dam, 1)} g đạm</span></div><button class="btn" data-faiadd="${i}.${j}">+ Ghi</button></div>`).join('');
+  return `<div class="card" style="margin:8px 0"><p class="sm mut">${a.kind === 'sug' ? 'Đề xuất thực đơn' : 'Phân tích khẩu phần'} · ${h(fmtT(a.t))}${a.model ? ' · ' + h(a.model) : ''}</p><div class="sm ai-out">${mdLite(a.text || '')}</div>
+   ${items ? `<div class="list">${items}</div><button class="btn wide" data-faiall="${i}">Ghi tất cả món đề xuất vào sổ</button>` : ''}</div>`;
+}
+function foodAIData(K) {
+  const p = D.settings.profile, r = planNow(), items = foodDay(K);
+  const days = [...Array(7)].map((_, i) => fdShift(K, -i)).map(k => ({ ngay: k, ...Object.fromEntries(Object.entries(sumFood(foodDay(k))).map(([a, b]) => [a, Math.round(b)])) })).filter(x => x.kcal);
+  return { tuoi: p.age, gioi_tinh: p.sex, chieu_cao_cm: p.height, can_nang_kg: curWeight(), muc_tieu: PL.GOALS[D.goal.type],
+    khuyen_nghi_ngay: r && !r.teen ? { kcal: Math.round(r.kcal), dam_g: Math.round(r.protein), tinh_bot_g: Math.round(r.carb), beo_g: Math.round(r.fat) } : null,
+    ngay: K, la_hom_nay: K === dkey(Date.now()), gio_hien_tai: new Date().getHours(),
+    tap_luyen_ngay_nay: { buoi_gym: inRange(D.gym, fdTime(K) - 432e5, fdTime(K) + 432e5).length, rep: D.sessions.filter(s => dkey(s.t) === K && s.type !== 'hang').reduce((x, s) => x + s.reps, 0), km_chay: D.runs.filter(x => dkey(x.t) === K).reduce((a, x) => a + x.km, 0) },
+    mon_da_an: items.map(f => ({ mon: f.n, bua: (MEALS.find(m => m[0] === (f.m || 'phu')) || [])[1], so_khau_phan: f.q, kcal: Math.round(f.kcal * f.q), dam: +(f.p * f.q).toFixed(1), tinh_bot: +((f.c || 0) * f.q).toFixed(1), beo: +((f.f || 0) * f.q).toFixed(1) })),
+    tong_7_ngay: days };
+}
+async function foodAI(kind) {
+  const K = fdSel(), out = $('#faiOut'), teen = D.settings.profile.age < 18;
+  out.insertAdjacentHTML('afterbegin', '<p class="sm mut" id="faiWait">Đang hỏi AI…</p>');
+  const safe = `Không chẩn đoán bệnh; nếu có bệnh lý (tiểu đường, gout, thận…) khuyên hỏi bác sĩ.${teen ? ' Người dùng dưới 18 tuổi: KHÔNG khuyên ăn kiêng, nhịn ăn hay thâm hụt calo; ưu tiên ăn đủ, đa dạng, có người lớn hỗ trợ.' : ''}`;
+  const data = JSON.stringify(foodAIData(K));
+  const prompt = kind === 'ana'
+    ? `Bạn là chuyên gia dinh dưỡng thể thao, nói tiếng Việt thân thiện, ngắn gọn. Phân tích khẩu phần ăn của ngày ${K} (JSON bên dưới) so với khuyến nghị và mục tiêu. Hãy: 1) Đánh giá tổng calo, đạm, tinh bột, chất béo (con số và % so với khuyến nghị). 2) Chia bữa và thời điểm ăn quanh buổi tập. 3) Chất lượng: rau, chất xơ, đồ chiên, đường, muối nếu nhận ra từ tên món. 4) Xu hướng 7 ngày. 5) 3 việc cụ thể nên đổi, dùng món Việt dễ mua. ${safe} Nếu thiếu dữ liệu thì nói rõ. Gạch đầu dòng, tối đa 220 từ.\nDữ liệu: ${data}`
+    : `Bạn là chuyên gia dinh dưỡng thể thao người Việt. Dựa vào JSON bên dưới, đề xuất thực đơn món Việt dễ nấu, dễ mua ${'${phan}'} để tổng ngày gần khuyến nghị calo và đạm (nếu có khuyến nghị). ${safe}
+Trả về DUY NHẤT JSON dạng {"loi_khuyen":"2–4 câu tiếng Việt giải thích","mon":[{"ten":"tên món","khau_phan":"lượng cụ thể, ví dụ 1 chén 150 g","bua":"sang|trua|toi|phu","kcal":0,"dam":0,"tinh_bot":0,"beo":0}]}. Số liệu dinh dưỡng ước tính theo bảng thành phần thực phẩm chuẩn (USDA hoặc Viện Dinh dưỡng Việt Nam), 3–8 món.\nDữ liệu: ${data}`.replace('${phan}', K === dkey(Date.now()) && foodDay(K).length ? 'cho các bữa còn lại trong ngày (dựa vào giờ hiện tại và món đã ăn)' : 'cho cả ngày');
+  try {
+    const raw = await gemini(prompt, kind === 'sug'); let rec = { id: uid(), t: Date.now(), d: K, kind, model: D.settings.gemModel };
+    if (kind === 'sug') { try { const j = JSON.parse(raw.replace(/^```(json)?|```$/g, '')); rec.text = String(j.loi_khuyen || '');
+        rec.items = (Array.isArray(j.mon) ? j.mon : []).slice(0, 10).map(m => ({ ten: String(m.ten || '').slice(0, 80), khau_phan: String(m.khau_phan || '').slice(0, 60), bua: MEALS.some(x => x[0] === m.bua) ? m.bua : 'phu', kcal: +m.kcal || 0, dam: +m.dam || 0, tinh_bot: +m.tinh_bot || 0, beo: +m.beo || 0 })).filter(m => m.ten); }
+      catch { rec.text = raw; } }
+    else rec.text = raw;
+    D.foodAI = [...(D.foodAI || []), rec].slice(-40); save(); render();
+  } catch (e) { const w = $('#faiWait'); if (w) { w.style.color = 'var(--red)'; w.textContent = 'Không hỏi được AI: ' + e.message; } }
+}
+function bFood() {
+  const nv = id => { const e = $(id); return e ? +String(e.value).replace(',', '.') || 0 : null; };
+  const K = fdSel();
+  app.querySelectorAll('[data-fdn]').forEach(b => b.onclick = () => { const n = +b.dataset.fdn; sub.fd = n ? fdShift(K, n) : dkey(Date.now()); if (sub.fd > dkey(Date.now())) sub.fd = dkey(Date.now()); render(); });
+  app.querySelectorAll('[data-fdk]').forEach(b => b.onclick = () => { sub.fd = b.dataset.fdk; render(); window.scrollTo(0, 0); });
+  const add = (o, q, m, quiet) => { D.food.push({ id: uid(), d: K, t: fdTime(K), q, m: m || mealNow(), ...o }); if (!quiet) { save(); render(); toast('Đã thêm'); } };
+  const fa = $('#fa'); if (fa) fa.onsubmit = e => { e.preventDefault(); const f = PL.FOODS[+$('#fs').value]; add({ n: f[0] + ' (' + f[1] + ')', kcal: f[2], p: f[3], c: f[4], f: f[5] }, nv('#fq') || 1, $('#fm').value); };
+  const fc = $('#fc'); if (fc) fc.onsubmit = e => { e.preventDefault(); add({ n: $('#fcn').value.trim(), kcal: nv('#fck'), p: nv('#fcp'), c: nv('#fcc'), f: nv('#fcf') }, 1, $('#fm').value); };
+  const recent = [...new Map(D.food.slice(-40).reverse().map(f => [f.n, f])).values()].slice(0, 6);
+  app.querySelectorAll('[data-fre]').forEach(b => b.onclick = () => { const f = recent[+b.dataset.fre]; add({ n: f.n, kcal: f.kcal, p: f.p, c: f.c, f: f.f }, f.q, $('#fm').value); });
+  app.querySelectorAll('[data-fdel]').forEach(b => b.onclick = () => { D.food = D.food.filter(f => f.id !== b.dataset.fdel); save(); render(); });
+  const ms = $('#msave'); if (ms) ms.onsubmit = e => { e.preventDefault(); D.meals = [...(D.meals || []), { n: $('#mname').value.trim().slice(0, 40), items: foodDay(K).map(({ n, kcal, p, c, f, q, m }) => ({ n, kcal, p, c, f, q, m })) }]; save(); render(); toast('Đã lưu thực đơn mẫu'); };
+  app.querySelectorAll('[data-mapply]').forEach(b => b.onclick = () => { const m = D.meals[+b.dataset.mapply]; m.items.forEach(x => add({ n: x.n, kcal: x.kcal, p: x.p, c: x.c, f: x.f }, x.q, x.m, true)); save(); render(); toast(`Đã ghi ${m.items.length} món`); });
+  app.querySelectorAll('[data-mdel]').forEach(b => b.onclick = () => confirmDlg('Xoá thực đơn mẫu này?', () => { D.meals.splice(+b.dataset.mdel, 1); save(); render(); }));
+  const aiItem = f => [{ n: f.ten + (f.khau_phan ? ' (' + f.khau_phan + ')' : ''), kcal: f.kcal, p: f.dam, c: f.tinh_bot, f: f.beo, ai: 1 }, 1, f.bua];
+  app.querySelectorAll('[data-faiadd]').forEach(b => b.onclick = () => { const [i, j] = b.dataset.faiadd.split('.').map(Number); add(...aiItem(D.foodAI[i].items[j])); });
+  app.querySelectorAll('[data-faiall]').forEach(b => b.onclick = () => { const a = D.foodAI[+b.dataset.faiall]; a.items.forEach(f => add(...aiItem(f), true)); save(); render(); toast(`Đã ghi ${a.items.length} món`); });
+  const A = $('#faiA'); if (A) A.onclick = () => { if (!foodDay(K).length) return toast('Ngày này chưa ghi món nào để phân tích'); withAIConsent(() => foodAI('ana')); };
+  const S2 = $('#faiS'); if (S2) S2.onclick = () => withAIConsent(() => foodAI('sug'));
 }
 function bGoalFood() {
   app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { sub.gym = b.dataset.sub; render(); });
@@ -514,12 +599,7 @@ function bGoalFood() {
   on('#gw', () => { const w = nv('#gw'); if (w) { const k = dkey(Date.now()), o = D.body.find(b => dkey(b.t) === k); if (o) o.w = w; else D.body.push({ t: Date.now(), w }); D.settings.profile.weight = w; } });
   on('#gtw', () => { g.target = nv('#gtw'); }); on('#gtbf', () => { g.targetBF = nv('#gtbf'); });
   on('#gwa', () => { g.waist = nv('#gwa'); }); on('#gne', () => { g.neck = nv('#gne'); }); on('#ghi', () => { g.hip = nv('#ghi'); });
-  const add = (o, q) => { D.food.push({ id: uid(), d: dkey(Date.now()), t: Date.now(), q, ...o }); save(); render(); toast('Đã thêm'); };
-  const fa = $('#fa'); if (fa) fa.onsubmit = e => { e.preventDefault(); const f = PL.FOODS[+$('#fs').value]; add({ n: f[0] + ' (' + f[1] + ')', kcal: f[2], p: f[3], c: f[4], f: f[5] }, nv('#fq') || 1); };
-  const fc = $('#fc'); if (fc) fc.onsubmit = e => { e.preventDefault(); add({ n: $('#fcn').value.trim(), kcal: nv('#fck'), p: nv('#fcp'), c: nv('#fcc'), f: nv('#fcf') }, 1); };
-  const recent = [...new Map(D.food.slice(-40).reverse().map(f => [f.n, f])).values()].slice(0, 6);
-  app.querySelectorAll('[data-fre]').forEach(b => b.onclick = () => { const f = recent[+b.dataset.fre]; add({ n: f.n, kcal: f.kcal, p: f.p, c: f.c, f: f.f }, f.q); });
-  app.querySelectorAll('[data-fdel]').forEach(b => b.onclick = () => { D.food = D.food.filter(f => f.id !== b.dataset.fdel); save(); render(); });
+  bFood();
 }
 
 // ---------- Gym ----------
@@ -540,7 +620,7 @@ function vGym() {
   const tabs = `<div class="chips" role="group" aria-label="Mục gym">${[['log', 'Buổi tập'], ['goal', 'Mục tiêu'], ['food', 'Ăn uống'], ['prog', 'Giáo án'], ['lib', 'Thư viện'], ['pr', 'Kỷ lục']].map(([k, n]) => `<button class="chip" data-v="${k}" aria-pressed="${k === S}">${n}</button>`).join('')}</div>`;
   if (S === 'prog') return `<h1>Giáo án</h1>${tabs}${vProg()}`;
   if (S === 'goal') return `<h1>Mục tiêu và dinh dưỡng</h1>${tabs}${vGoal()}`;
-  if (S === 'food') return `<h1>Sổ ăn uống hôm nay</h1>${tabs}${vFood()}`;
+  if (S === 'food') return `<h1>Sổ ăn uống</h1>${tabs}${vFood()}`;
   if (S === 'lib') return `<h1>Thư viện bài tập</h1>${tabs}<input id="q" type="search" placeholder="Tìm: squat, ngực, xô…" aria-label="Tìm bài tập" style="margin:10px 0"><div class="card list" id="libl">${libList('')}</div>`;
   if (S === 'pr') { const rows = Object.entries(D.pr).sort((a, b) => b[1].e - a[1].e);
     return `<h1>Kỷ lục cá nhân (PR)</h1>${tabs}<p class="mut sm">1RM ước tính theo công thức Epley: tạ × (1 + rep/30).</p><div class="card scroll"><table><thead><tr><th>Bài</th><th class="n">Tạ × rep</th><th class="n">1RM ước tính</th></tr></thead><tbody>${rows.map(([id, r]) => `<tr><td>${h(exName(id))}<br><span class="sm mut">${h(fmtT(r.t))}</span></td><td class="n">${num(r.w, 1)} × ${r.r}</td><td class="n"><b>${num(r.e, 1)} kg</b></td></tr>`).join('') || '<tr><td colspan="3" class="mut">Chưa có kỷ lục. Hoàn thành một set để ghi.</td></tr>'}</tbody></table></div>`; }
@@ -711,6 +791,39 @@ function remindLoop() { clearInterval(remT); remT = setInterval(() => { if (!D) 
     const msg = left > 0 ? `Hôm nay còn ${left} rep để đạt mục tiêu.` : 'Bạn đã đạt mục tiêu rep hôm nay!'; toast('Nhắc tập: ' + msg); say('Nhắc tập. ' + msg);
     if (N) { N.notify({ title: 'SKHOE — nhắc tập', body: msg }).catch(() => {}); return; }
     try { if (Notification.permission === 'granted') new Notification('SKHOE — nhắc tập', { body: msg, icon: 'icon-192.png' }); } catch {} } }, 20000); }
+
+// ---------- Ghi chú ----------
+const NTAGS = ['Tập luyện', 'Ăn uống', 'Sức khoẻ', 'Cảm nhận', 'Khác'];
+let noteEd = null, noteQ = '', noteTag = '';
+function vNote() {
+  const ns = (D.notes || []).filter(n => (!noteTag || n.tag === noteTag) && (!noteQ || (n.title + ' ' + n.text).toLowerCase().includes(noteQ.toLowerCase())))
+    .sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.u - a.u);
+  const e = noteEd === 'new' ? { title: '', text: '', tag: noteTag || 'Tập luyện' } : (D.notes || []).find(n => n.id === noteEd);
+  const form = e ? `<form id="noteForm" class="card"><label class="f">Tiêu đề<input id="noteTitle" value="${h(e.title)}" maxlength="120" placeholder="Ví dụ: Cảm giác vai sau buổi đẩy ngực"></label>
+    <label class="f" style="margin-top:8px">Nội dung<textarea id="noteText" rows="7" maxlength="20000" placeholder="Ghi lại cảm nhận, đau mỏi, món ăn, ý tưởng giáo án…">${h(e.text)}</textarea></label>
+    <label class="f" style="margin-top:8px">Nhóm<select id="noteGrp">${NTAGS.map(t => `<option ${t === e.tag ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <div class="row" style="margin-top:10px"><button class="btn pri grow">Lưu ghi chú</button><button class="btn" type="button" id="noteCancel">Huỷ</button>${e.id ? '<button class="btn" type="button" id="noteDel" style="color:var(--red)">Xoá</button>' : ''}</div></form>` : '';
+  return `<h1>Ghi chú</h1>${form || '<button class="btn pri wide" id="noteNew" style="margin:6px 0">+ Ghi chú mới</button>'}
+   <input id="noteQ" type="search" placeholder="Tìm trong ghi chú" aria-label="Tìm ghi chú" value="${h(noteQ)}" style="margin:8px 0">
+   <div class="chips" role="group" aria-label="Lọc theo nhóm">${['', ...NTAGS].map(t => `<button class="chip" data-nt="${h(t)}" aria-pressed="${t === noteTag}">${t || 'Tất cả'}</button>`).join('')}</div>
+   <div class="card list">${ns.map(n => `<div class="it"><div class="grow" data-ne="${h(n.id)}" style="cursor:pointer"><b>${n.pin ? '📌 ' : ''}${h(n.title || n.text.split('\n')[0].slice(0, 60) || '(không tiêu đề)')}</b><br><span class="sm mut">${h(n.tag)} · ${h(fmtT(n.u))}</span>${n.text ? `<div class="sm" style="white-space:pre-wrap;max-height:4.5em;overflow:hidden">${h(n.text.slice(0, 300))}</div>` : ''}</div><button class="ib" data-np="${h(n.id)}" aria-label="${n.pin ? 'Bỏ ghim' : 'Ghim'}">${n.pin ? '★' : '☆'}</button></div>`).join('') || '<p class="mut">Chưa có ghi chú.</p>'}</div>
+   <p class="note">Ghi chú lưu mã hoá trên máy theo từng hồ sơ, đi kèm tệp sao lưu. Không gửi lên AI.</p>`;
+}
+function bNote() {
+  const nn = $('#noteNew'); if (nn) nn.onclick = () => { noteEd = 'new'; render(); setTimeout(() => $('#noteTitle')?.focus(), 50); };
+  const nq = $('#noteQ'); if (nq) nq.oninput = () => { noteQ = nq.value; const pos = nq.selectionStart; render(); const q2 = $('#noteQ'); q2.focus(); try { q2.setSelectionRange(pos, pos); } catch {} };
+  app.querySelectorAll('[data-nt]').forEach(b => b.onclick = () => { noteTag = b.dataset.nt; render(); });
+  app.querySelectorAll('[data-ne]').forEach(b => b.onclick = () => { noteEd = b.dataset.ne; render(); window.scrollTo(0, 0); });
+  app.querySelectorAll('[data-np]').forEach(b => b.onclick = () => { const n = D.notes.find(x => x.id === b.dataset.np); if (n) { n.pin = !n.pin; save(); render(); } });
+  const nf = $('#noteForm'); if (!nf) return;
+  nf.onsubmit = ev => { ev.preventDefault(); const title = $('#noteTitle').value.trim(), text = $('#noteText').value, tag = $('#noteGrp').value;
+    if (!title && !text.trim()) return toast('Ghi chú đang trống');
+    if (noteEd === 'new') D.notes = [...(D.notes || []), { id: uid(), t: Date.now(), u: Date.now(), title, text, tag, pin: false }];
+    else { const n = D.notes.find(x => x.id === noteEd); if (n) Object.assign(n, { title, text, tag, u: Date.now() }); }
+    noteEd = null; save(); toast('Đã lưu ghi chú'); render(); };
+  $('#noteCancel').onclick = () => { noteEd = null; render(); };
+  const nd = $('#noteDel'); if (nd) nd.onclick = () => confirmDlg('Xoá ghi chú này? Không thể hoàn tác.', () => { D.notes = D.notes.filter(x => x.id !== noteEd); noteEd = null; save(); render(); });
+}
 
 // ---------- Cài đặt ----------
 async function vSetAsync() {

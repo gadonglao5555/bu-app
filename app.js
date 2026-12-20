@@ -333,7 +333,17 @@ function vAI() {
   ${aiHistory()}`;
 }
 function exChips() { return `<div class="chips" id="exc" role="group" aria-label="Bài tập">${Object.entries(EXERCISES).map(([k, x]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.type}">${h(x.n)}</button>`).join('')}</div>`; }
-function aiHistory() { return `<h2>Lịch sử</h2><div class="card list">${D.sessions.slice(-10).reverse().map(s => `<div class="it"><div class="grow"><b>${h(EXERCISES[s.type].n)}</b><br><span class="sm mut">${s.type === 'hang' ? 'Treo ' + fmtDur(s.secs) : `${s.reps} rep${s.bad ? ' · ' + s.bad + ' rep lỗi' : ''}${s.score != null ? ' · điểm ' + s.score : ''}${s.src === 'dist' ? ' · đếm khoảng cách' : s.src === 'touch' ? ' · chạm màn hình' : s.src === 'home' ? ' · tập tại nhà' : ''}`}${Object.entries(s.faults || {}).map(([k, v]) => ` · ${h(k)} ×${v}`).join('')}</span></div><span class="sm mut">${h(fmtT(s.t))}</span></div>`).join('') || '<p class="mut">Chưa có.</p>'}</div>`; }
+function aiHistory() { const B = bestSessIds();
+  return `<h2>Lịch sử</h2><p class="sm mut">🏆 = lần tốt nhất từ trước tới nay của bài đó (nhiều rep nhất, hoặc treo lâu nhất).</p><div class="card list">${D.sessions.slice(-10).reverse().map(s => { const top = B[s.type] === s.id;
+    return `<div class="it ${top ? 'best' : ''}"><div class="grow"><b>${h(EXERCISES[s.type].n)}</b>${top ? ' <span class="tag r">🏆 Tốt nhất</span>' : ''}<br><span class="sm mut">${s.type === 'hang' ? `Treo <b class="hl">${fmtDur(s.secs)}</b>` : `<b class="hl">${s.reps} rep</b>${s.src === 'home' && s.best ? ` · set tốt nhất <b class="hl">${s.best} rep</b>` : ''}${s.bad ? ' · ' + s.bad + ' rep lỗi' : ''}${s.score != null ? ' · điểm ' + s.score : ''}${s.src === 'dist' ? ' · đếm khoảng cách' : s.src === 'touch' ? ' · chạm màn hình' : s.src === 'home' ? ' · tập tại nhà' : ''}`}${Object.entries(s.faults || {}).map(([k, v]) => ` · ${h(k)} ×${v}`).join('')}</span></div><span class="sm mut">${h(fmtT(s.t))}</span></div>`; }).join('') || '<p class="mut">Chưa có.</p>'}</div>`; }
+// Lần tốt nhất của mỗi bài đếm rep: giá trị = set tốt nhất (buổi tại nhà) hoặc số rep cả lượt; treo xà = số giây. Hoà thì giữ lần đạt đầu tiên.
+const sessVal = s => s.type === 'hang' ? (s.secs || 0) : (s.best || s.reps || 0);
+function bestSessIds() { const o = {}, v = {}; D.sessions.forEach(s => { const x = sessVal(s); if (x > 0 && x > (v[s.type] || 0)) { v[s.type] = x; o[s.type] = s.id; } }); return o; }
+// Gym: set tốt nhất = 1RM ước tính cao nhất (Epley); bài không tạ thì nhiều rep nhất
+const setScore = st => { const w = +st.w || 0, r = +st.r || 0; return !r ? 0 : w ? w * (1 + r / 30) : r / 1000; };
+const setTxt = st => (+st.w ? `${num(st.w, 1)} kg × ${st.r}` : `${st.r} rep`);
+function bestSetOf(e) { let b = null; e.sets.filter(st => st.d).forEach(st => { if (setScore(st) > (b ? setScore(b) : 0)) b = st; }); return b; }
+function gymBestAll(exclude) { const o = {}; D.gym.forEach(g => { if (g === exclude) return; g.ex.forEach(e => { const b = bestSetOf(e); if (b && setScore(b) > (o[e.id]?.sc || 0)) o[e.id] = { sc: setScore(b), st: b, t: g.t }; }); }); return o; }
 function vSimple() {
   const dist = cam.mode === 'dist';
   return `<div class="card sm" style="margin-top:10px"><b>Cách đặt máy:</b> ${dist ? 'đặt điện thoại <b>nằm ngửa dưới sàn, ngay dưới mặt</b> (chỗ mũi sẽ chạm xuống), màn hình hướng lên, <b>mép trên</b> (loa thoại, camera, cảm biến) quay về phía ngực. Khi hạ người, đầu và ngực che máy, máy đo độ tối để đếm. ' + (isNative ? 'Trong app, mặc định dùng <b>cảm biến ánh sáng</b> cạnh loa thoại (đo liên tục). ' : '') + 'Đường trắng trên biểu đồ phải vượt qua 2 vạch đứt mỗi rep; nếu không vượt, tăng Độ nhạy trong Cài đặt. Cần phòng có đèn; không lưu hình.' : 'đặt điện thoại nằm ngửa dưới sàn, ngay dưới cằm. Mỗi lần hạ người, chạm nhẹ <b>cằm hoặc mũi</b> vào màn hình là được tính 1 rep — chắc chắn đủ sâu.'}</div>
@@ -733,12 +743,14 @@ function vGym() {
     const ph = phaseNow(p);
     return `<h1>Hôm nay: ${h(p.days[di].n)}</h1>${tabs}<p class="mut">Giáo án đang theo: <b>${h(p.name)}</b> · ${h(p.freq)}</p>${ph ? `<div class="card sm"><b>Tuần ${ph.w}/12 — giai đoạn ${h(ph.n)}:</b> ${h(ph.d)}</div>` : ''}
     <button class="btn pri wide" id="startDay" style="margin:10px 0">Bắt đầu buổi ${h(p.days[di].n)}</button><button class="btn wide" id="startEmpty">Buổi tự do</button>
-    <h2>Các buổi gần đây</h2><div class="card list">${D.gym.slice(-8).reverse().map(g => `<div class="it"><div class="grow"><b>${h(g.name)}</b><br><span class="sm mut">${g.ex.map(e => h(exName(e.id).split(' (')[0])).join(', ')}</span></div><span class="sm mut">${h(fmtT(g.t))}</span></div>`).join('') || '<p class="mut">Chưa có.</p>'}</div>`; }
+    <h2>Các buổi gần đây</h2><p class="sm mut">Mỗi bài hiện set tốt nhất của buổi đó (1RM ước tính cao nhất). 🏆 = set kỷ lục từ trước tới nay.</p><div class="card list">${(() => { const A = gymBestAll(); return D.gym.slice(-8).reverse().map(g => { const rows = g.ex.map(e => { const b = bestSetOf(e), top = b && A[e.id]?.st === b;
+      return `<li class="${top ? 'best' : ''}">${h(exName(e.id).split(' (')[0])}: ${b ? `<b class="hl">${h(setTxt(b))}</b>${top ? ' <span class="tag r">🏆 Kỷ lục</span>' : ''}` : '<span class="mut">chưa xong set</span>'}</li>`; }).join('');
+    return `<div class="it ${rows.includes('class="best"') ? 'best' : ''}"><div class="grow"><b>${h(g.name)}</b> <span class="sm mut">${h(fmtT(g.t))}</span><ul class="bl sm">${rows}</ul></div></div>`; }).join(''); })() || '<p class="mut">Chưa có.</p>'}</div>`; }
   return `<h1>${h(c.name)}</h1>${tabs}<p class="mut sm">Bắt đầu lúc ${h(fmtT(c.t))}. Tích ✓ mỗi set để bật hẹn giờ nghỉ ${D.settings.rest} giây.</p>
-   ${c.ex.map((e, ei) => `<div class="card"><div class="row"><h3 class="grow">${h(exName(e.id))}</h3><button class="ib" data-delex="${ei}" aria-label="Xoá bài">✕</button></div>${e.note ? `<span class="tag">${h(e.note)}</span>` : ''}
+   ${(() => { const A = gymBestAll(c); return c.ex.map((e, ei) => { const pb = A[e.id], cb = bestSetOf(e), newPR = cb && (!pb || setScore(cb) > pb.sc); return `<div class="card"><div class="row"><h3 class="grow">${h(exName(e.id))}</h3><button class="ib" data-delex="${ei}" aria-label="Xoá bài">✕</button></div>${e.note ? `<span class="tag">${h(e.note)}</span>` : ''}<p class="sm" style="margin:4px 0">${pb ? `Tốt nhất trước đây: <b class="hl">${h(setTxt(pb.st))}</b>` : '<span class="mut">Chưa có set nào trước đây.</span>'}${cb ? ` · Hôm nay: <b class="hl">${h(setTxt(cb))}</b>${newPR && pb ? ' <span class="tag r">🏆 Kỷ lục mới</span>' : ''}` : ''}</p>
      <div class="set i"><span>#</span><span>kg</span><span>rep</span><span>✓</span></div>
-     ${e.sets.map((s, si) => `<div class="set ${s.d ? 'done' : ''}"><span class="i">${si + 1}</span><input inputmode="decimal" data-w="${ei}.${si}" value="${h(s.w)}" aria-label="kg"><input inputmode="numeric" data-r="${ei}.${si}" value="${h(s.r)}" placeholder="${h(s.tgt || '')}" aria-label="rep"><input type="checkbox" data-d="${ei}.${si}" ${s.d ? 'checked' : ''} aria-label="Xong set"></div>`).join('')}
-     <button class="btn" data-addset="${ei}">+ Set</button></div>`).join('')}
+     ${e.sets.map((s, si) => `<div class="set ${s.d ? 'done' : ''} ${s === cb ? 'top' : ''}"><span class="i">${si + 1}</span><input inputmode="decimal" data-w="${ei}.${si}" value="${h(s.w)}" aria-label="kg"><input inputmode="numeric" data-r="${ei}.${si}" value="${h(s.r)}" placeholder="${h(s.tgt || '')}" aria-label="rep"><input type="checkbox" data-d="${ei}.${si}" ${s.d ? 'checked' : ''} aria-label="Xong set"></div>`).join('')}
+     <button class="btn" data-addset="${ei}">+ Set</button></div>`; }).join(''); })()}
    <div class="row"><select id="addEx" class="grow" aria-label="Thêm bài"><option value="">+ Thêm bài từ thư viện</option>${EX.map(e => `<option value="${e[0]}">${h(e[1])} (${h(e[2])})</option>`).join('')}</select></div>
    <div class="row" style="margin-top:12px"><button class="btn pri grow" id="finish">Kết thúc buổi</button><button class="btn" id="cancel">Huỷ</button></div>`;
 }
@@ -982,8 +994,15 @@ function vHome() {
      <p class="sm mut">${q.ex.map(id => h(HM.HX[id].n)).join(' · ')}</p>${q.note ? `<p class="note">${h(q.note)}</p>` : ''}
      <div class="row"><select data-qr="${q.id}" aria-label="Số vòng" style="width:auto;flex:none">${[1, 2, 3].map(r => `<option value="${r}">${r} vòng</option>`).join('')}</select><button class="btn pri grow" data-quick="${q.id}">▶ Bắt đầu</button></div></div>`; }).join('')}
    <button class="btn wide" data-hsub="lib">📖 Thư viện động tác (${Object.keys(HM.HX).length} bài)</button>
-   <h2>Buổi gần đây</h2><div class="card list">${D.home.log.slice(-8).reverse().map(x => `<div class="it"><div class="grow"><b>${h(x.name)}</b><br><span class="sm mut">${fmtDur(x.dur)} · ${x.items.length} bài${x.rate ? ' · ' + HM.RATE[x.rate][0] : ''}</span></div><span class="sm mut">${h(fmtT(x.t))}</span></div>`).join('') || '<p class="mut">Chưa có buổi nào.</p>'}</div>
+   <h2>Buổi gần đây</h2><p class="sm mut">Mỗi bài hiện set tốt nhất trong buổi (nhiều rep nhất hoặc giữ lâu nhất). 🏆 = kỷ lục từ trước tới nay của bài đó.</p><div class="card list">${homeHist()}</div>
    <p class="sm mut">Nguồn: ${Object.values(HM.SRC).map(([t, u]) => `<a href="${h(u)}" target="_blank" rel="noopener noreferrer">${h(t)}</a>`).join(' · ')}. Lộ trình 30 ngày do SKHOE thiết kế theo nguyên tắc tăng tiến của ACSM, không phải giáo án của một ứng dụng khác.</p>`;
+}
+const itVal = r => r.reps || r.secs || 0;
+function homeHist() {
+  const A = {}; D.home.log.forEach(x => x.items.forEach(r => { const v = itVal(r); if (v > (A[r.ex]?.v || 0)) A[r.ex] = { v, r }; }));
+  return D.home.log.slice(-8).reverse().map(x => { const bx = {}; x.items.forEach(r => { if (itVal(r) > itVal(bx[r.ex] || {})) bx[r.ex] = r; });
+    const rows = Object.entries(bx).filter(([id]) => HM.HX[id]).map(([id, r]) => { const top = A[id]?.r === r; return `<li class="${top ? 'best' : ''}">${h(HM.HX[id].n)}: <b class="hl">${r.reps ? r.reps + ' rep' : fmtDur(r.secs)}</b>${top ? ' <span class="tag r">🏆 Kỷ lục</span>' : ''}</li>`; }).join('');
+    return `<div class="it ${rows.includes('class="best"') ? 'best' : ''}"><div class="grow"><b>${h(x.name)}</b> <span class="sm mut">${h(fmtT(x.t))} · ${fmtDur(x.dur)}${x.rate ? ' · ' + HM.RATE[x.rate][0] : ''}</span>${rows ? `<ul class="bl sm">${rows}</ul>` : ''}</div></div>`; }).join('') || '<p class="mut">Chưa có buổi nào.</p>';
 }
 function hxDialog(id) {
   const x = HM.HX[id], d = document.createElement('div'); d.className = 'dlg';

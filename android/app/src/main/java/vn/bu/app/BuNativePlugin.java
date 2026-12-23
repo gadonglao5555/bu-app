@@ -80,13 +80,33 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
     public void info(PluginCall call) {
         JSObject r = new JSObject();
         r.put("sdk", Build.VERSION.SDK_INT);
+        r.put("release", Build.VERSION.RELEASE);
         r.put("model", Build.MANUFACTURER + " " + Build.MODEL);
+        r.put("soc", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL : Build.HARDWARE);
+        android.app.ActivityManager am = (android.app.ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+        if (am != null) {
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            r.put("ramMb", mi.totalMem / 1048576);
+        }
+        if (light != null) r.put("lightName", light.getName());
         r.put("proximity", prox != null);
         r.put("light", light != null);
         if (prox != null) { r.put("proxName", prox.getName()); r.put("proxMax", prox.getMaximumRange()); }
         r.put("ttsReady", ttsReady);
         r.put("ttsVi", ttsLang >= TextToSpeech.LANG_AVAILABLE);
         call.resolve(r);
+    }
+
+    // Mở trang cài đặt của app (pin, thông báo): ColorOS hay chặn app chạy nền
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        try {
+            android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getContext().getPackageName()));
+            getActivity().startActivity(i);
+            call.resolve();
+        } catch (Exception e) { call.reject("Không mở được cài đặt: " + e.getMessage()); }
     }
 
     // ---------- Cảm biến tiệm cận ----------
@@ -114,7 +134,7 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         JSObject r = new JSObject();
         if (light == null || sm == null) { r.put("available", false); call.resolve(r); return; }
         sm.unregisterListener(lightL);
-        sm.registerListener(lightL, light, SensorManager.SENSOR_DELAY_FASTEST);
+        sm.registerListener(lightL, light, SensorManager.SENSOR_DELAY_GAME);
         r.put("available", true); r.put("name", light.getName()); r.put("max", light.getMaximumRange());
         call.resolve(r);
     }

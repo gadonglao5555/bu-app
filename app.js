@@ -29,7 +29,7 @@ const ICON = {
 const inFrame = (() => { try { return window.top !== window.self; } catch { return true; } })();
 
 // ---------- Trạng thái ----------
-const DEF = () => ({ v: 2, settings: { voice: true, voiceVol: 1, voiceRate: 1.05, voicePitch: 1, voiceName: '', dialect: 'bac', delegate: 'CPU', diag: true, rest: 120, countShallow: false, remind: { mode: 'smart', streak: true, skipRest: true },
+const DEF = () => ({ v: 2, settings: { voice: true, voiceVol: 1, voiceRate: 1.05, voicePitch: 1, voiceName: '', dialect: 'bac', delegate: 'CPU', perf: 'auto', diag: true, rest: 120, countShallow: false, remind: { mode: 'smart', streak: true, skipRest: true },
     sens: 3, aiSens: 3, distSrc: 'auto', gemKey: '', gemModel: '', profile: { age: 40, weight: 70, height: 170, sex: 'Nam' } },
   goals: { reps: 100, gymWeek: 3, kmWeek: 15, weight: 68, remind: '18:30' },
   goal: { type: 'gain', act: 1.375, target: 0, targetBF: 0, waist: 0, neck: 0, hip: 0 }, food: [], ai: {}, home: { ch: null, log: [], qadj: 1 }, foodAI: [], meals: [], notes: [],
@@ -111,12 +111,12 @@ async function legacyScreen() {
     catch { $('#pe').textContent = 'Sai mã PIN'; } };
   $('#ldrop').onclick = () => confirmDlg('Xoá dữ liệu bản cũ trên máy này? Không thể hoàn tác.', async () => { await V.dropLegacy(); lockScreen(); });
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && D && PID) saveNow(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && D && PID) saveNow(); if (document.hidden && !cam.on) P.resetPose(); }); // trả lại bộ nhớ của mô hình AI khi app chạy nền
 
 // ---------- Khung ----------
 let PNAME = '', PCOL = COLORS[0];
 const TABS = ['sum', 'home', 'ai', 'gym', 'run', 'body', 'note', 'set'];
-async function start() { const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0]; tab = location.hash.slice(1) || 'sum'; if (!TABS.includes(tab)) tab = 'sum'; render(); remindLoop(); initNotify(); }
+async function start() { const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0]; tab = location.hash.slice(1) || 'sum'; if (!TABS.includes(tab)) tab = 'sum'; render(); remindLoop(); initNotify(); devInfo(); }
 function shell(inner) {
   const T = [['sum', 'Hôm nay'], ['home', 'Tại nhà'], ['ai', 'Đếm AI'], ['gym', 'Gym'], ['run', 'Chạy bộ'], ['body', 'Cơ thể'], ['note', 'Ghi chú']];
   return `<header class="top"><div class="logo">S<b>KHOE</b></div><div class="sp"></div>
@@ -312,6 +312,16 @@ function bSummary() {
   const b = $('#aiGo'); if (b) b.onclick = () => withAIConsent(deepAnalyze);
 }
 
+// ---------- Cấu hình máy và chế độ nhẹ ----------
+let DEV = null; // thông tin máy do phần gốc Android trả về
+const devInfo = async () => { if (!DEV && N) { try { DEV = await N.info(); } catch {} } return DEV; };
+// Thời gian AI xử lý 1 hình (ms), đo trên chính máy này; không nằm trong hồ sơ nên không theo tệp sao lưu sang máy khác.
+const AIMS = 'skhoe-ai-ms';
+const aiMs = () => { try { return +localStorage.getItem(AIMS) || 0; } catch { return 0; } };
+const setAiMs = v => { try { localStorage.setItem(AIMS, String(Math.round(v))); } catch {} };
+const A73 = /CPH2095|CPH2099|CPH2161/i; // OPPO A73 bản 4G (Snapdragon 662) và 5G (Dimensity 720)
+const lightMode = () => { const m = D?.settings.perf || 'auto'; return m === 'light' || (m === 'auto' && (aiMs() ? aiMs() > 45 : A73.test(DEV?.model || ''))); };
+
 // ---------- Đếm AI ----------
 const cam = { on: false, mode: 'dist', type: 'pushup', counter: null, stream: null, raf: 0, t0: 0, src: 'cam', lastSay: 0 };
 function vAI() {
@@ -347,7 +357,7 @@ function gymBestAll(exclude) { const o = {}; D.gym.forEach(g => { if (g === excl
 function vSimple() {
   const dist = cam.mode === 'dist';
   return `<div class="card sm" style="margin-top:10px"><b>Cách đặt máy:</b> ${dist ? 'đặt điện thoại <b>nằm ngửa dưới sàn, ngay dưới mặt</b> (chỗ mũi sẽ chạm xuống), màn hình hướng lên, <b>mép trên</b> (loa thoại, camera, cảm biến) quay về phía ngực. Khi hạ người, đầu và ngực che máy, máy đo độ tối để đếm. ' + (isNative ? 'Trong app, mặc định dùng <b>cảm biến ánh sáng</b> cạnh loa thoại (đo liên tục). ' : '') + 'Đường trắng trên biểu đồ phải vượt qua 2 vạch đứt mỗi rep; nếu không vượt, tăng Độ nhạy trong Cài đặt. Cần phòng có đèn; không lưu hình.' : 'đặt điện thoại nằm ngửa dưới sàn, ngay dưới cằm. Mỗi lần hạ người, chạm nhẹ <b>cằm hoặc mũi</b> vào màn hình là được tính 1 rep — chắc chắn đủ sâu.'}</div>
-  <div class="stage" id="stage" style="aspect-ratio:auto;height:52vh;background:var(--ink)"><video id="vid" playsinline muted style="display:none"></video>
+  <div class="stage" id="stage" style="aspect-ratio:auto;height:52vh;background:#0c0d0d"><video id="vid" playsinline muted style="display:none"></video>
    <div class="hud" style="grid-template-rows:auto 1fr auto"><div class="t"><span id="hs">${dist ? 'Khoảng cách' : 'Chạm để đếm'}</span><span id="hb"></span></div><div class="n" id="hn">0</div>
    <div style="padding:0 16px 16px">${dist ? '<canvas id="spark" style="width:100%;height:60px;display:block;margin-bottom:6px" aria-hidden="true"></canvas><div class="meter" style="height:16px;background:#fff3"><i id="hmeter" style="width:0%;background:#fff"></i></div>' : ''}<div class="m" id="hm" style="padding:8px 0 0"></div></div></div>
    <button id="tz" aria-label="Chạm để đếm" style="position:absolute;inset:0;opacity:0;${dist ? 'display:none' : ''}"></button></div>
@@ -365,17 +375,21 @@ async function startSimple() {
   const src = cam.mode !== 'dist' ? 'cam' : (D.settings.distSrc === 'auto' ? (N ? 'light' : 'cam') : D.settings.distSrc);
   if (N && src === 'prox' && await startProximity()) return;
   if (N && src === 'light' && await startLight()) return;
+  return startDistCam();
+}
+async function startDistCam() {
   if (!navigator.mediaDevices?.getUserMedia) return toast('Trình duyệt không hỗ trợ camera');
-  try { cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 }, frameRate: { ideal: 30 } }, audio: false }); }
-  catch (e) { $('#st').textContent = 'Không mở được camera (' + e.name + ').' + (inFrame ? ' Khung xem trước chặn camera, hãy dùng chế độ Chạm cằm.' : ' Hãy cho phép quyền camera.'); $('#go').disabled = false; return; }
+  try { cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 }, frameRate: { ideal: 30, max: 30 } }, audio: false }); }
+  catch (e) { $('#st').textContent = 'Không mở được camera (' + e.name + ').' + (inFrame ? ' Khung xem trước chặn camera, hãy dùng chế độ Chạm cằm.' : ' Hãy cho phép quyền camera.'); $('#go').disabled = false; $('#stop').disabled = true; wake(false); return; }
   const v = $('#vid'); v.srcObject = cam.stream; await v.play();
   // thử khoá phơi sáng để độ tối phản ánh đúng khoảng cách (nếu máy cho phép)
   try { const tr = cam.stream.getVideoTracks()[0], c = tr.getCapabilities ? tr.getCapabilities() : {}; if (c.exposureMode && c.exposureMode.includes('manual')) await tr.applyConstraints({ advanced: [{ exposureMode: 'manual' }] }); } catch {}
   const cv = document.createElement('canvas'); cv.width = 32; cv.height = 24; const cx = cv.getContext('2d', { willReadFrequently: true });
   const dc = dipCounter('cam'); cam.on = true; say(cheer('start')); $('#hm').textContent = 'Vào tư thế chống đẩy, tay thẳng';
+  let vt = -1;
   const loop = () => {
     if (!cam.on) return;
-    if (v.readyState >= 2) {
+    if (v.readyState >= 2 && v.currentTime !== vt) { vt = v.currentTime; // chỉ tính khi camera có hình mới
       cx.drawImage(v, 0, 0, 32, 24); const px = cx.getImageData(0, 0, 32, 24).data; let L = 0;
       for (let i = 0; i < px.length; i += 4) L += px[i] * .299 + px[i + 1] * .587 + px[i + 2] * .114;
       dipUI(dc, dc.push(L / 768, Date.now()), 'Độ sáng camera');
@@ -390,9 +404,12 @@ function dipCounter(kind) {
   const k = Math.min(5, Math.max(1, D.settings.sens || 3)) - 1;
   const downF = [0.22, 0.3, 0.38, 0.46, 0.54][k], upF = Math.min(0.85, downF + [0.38, 0.32, 0.27, 0.22, 0.18][k]);
   const minR = kind === 'light' ? [0.3, 0.22, 0.15, 0.1, 0.06][k] : [24, 16, 10, 6, 4][k];
+  const tau = kind === 'light' ? 90 : 55; // mili giây
   const st = { ema: null, hi: null, lo: null, down: false, last: 0, t0: Date.now(), lt: 0, hist: [], downF, upF, minR };
   return { st, push(raw, now) {
-    const x = st.ema = st.ema == null ? raw : st.ema * 0.55 + raw * 0.45; const dt = st.lt ? Math.min(500, now - st.lt) : 0; st.lt = now;
+    const dt = st.lt ? Math.min(500, now - st.lt) : 0; st.lt = now;
+    // làm mượt theo thời gian (không theo số mẫu) để cảm biến gửi thưa hay dày đều đếm như nhau
+    const a = 1 - Math.exp(-dt / tau), x = st.ema = st.ema == null ? raw : st.ema + (raw - st.ema) * a;
     if (st.hi == null) { st.hi = x; st.lo = x; }
     const r0 = st.hi - st.lo, dec = Math.max(r0, minR) * 0.04 * dt / 1000; // biên thu hẹp chậm ~4%/giây để theo kịp ánh sáng phòng thay đổi
     st.hi = Math.max(x, st.hi - dec); st.lo = Math.min(x, st.lo + dec);
@@ -425,7 +442,10 @@ async function startLight() {
   const dc = dipCounter('light'); cam.on = true; cam.light = true; say(cheer('start'));
   const m = $('#hm'); if (m) m.textContent = 'Vào tư thế chống đẩy. Mép trên điện thoại (chỗ loa thoại) hướng về phía mặt/ngực';
   const sub = $('#st'); if (sub) sub.textContent = 'Đang đo ánh sáng: người che máy càng nhiều thì vạch càng cao. Cần phòng có đèn, không để đèn chiếu thẳng từ phía sau lưng.';
-  cam.prox = await N.addListener('light', e => { if (cam.on) dipUI(dc, dc.push(Math.log10(1 + Math.max(0, e.lux)), Date.now()), 'Ánh sáng (log lux)'); });
+  let got = 0; const my = cam.counter;
+  cam.prox = await N.addListener('light', e => { if (!cam.on) return; got++; dipUI(dc, dc.push(Math.log10(1 + Math.max(0, e.lux)), Date.now()), 'Ánh sáng (log lux)'); });
+  // Cảm biến chỉ gửi số khi ánh sáng đổi. 6 giây không có số nào → coi như không dùng được, chuyển sang camera trước.
+  setTimeout(async () => { if (got || !cam.on || cam.counter !== my) return; stopCam(); wake(true); cam.t0 = Date.now(); toast('Cảm biến ánh sáng không phản hồi, chuyển sang camera trước'); await startDistCam(); }, 6000);
   return true;
 }
 // Đếm bằng cảm biến tiệm cận thật (chỉ trong APK). Máy nằm ngửa dưới ngực; cảm biến nằm cạnh loa thoại ở mép trên.
@@ -464,8 +484,8 @@ async function prep() {
 }
 async function startCam() {
   if (!navigator.mediaDevices?.getUserMedia) return toast('Trình duyệt không hỗ trợ camera');
-  if (!(await prep())) return;
-  try { cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false }); }
+  await devInfo(); if (!(await prep())) return; const lite = lightMode();
+  try { cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: lite ? 480 : 640 }, height: { ideal: lite ? 360 : 480 }, frameRate: { ideal: lite ? 24 : 30, max: 30 } }, audio: false }); }
   catch (e) { $('#st').textContent = 'Không mở được camera (' + e.name + '). ' + (inFrame ? 'Khung xem trước chặn camera.' : 'Hãy cho phép quyền camera.'); $('#go').disabled = false; return; }
   const v = $('#vid'); v.srcObject = cam.stream; v.classList.add('mir'); $('#cv').classList.add('mir'); await v.play();
   cam.src = 'cam'; wake(true); begin(v);
@@ -479,18 +499,24 @@ function begin(v) {
   cam.on = true; cam.fps = 0; cam.fr = 0; cam.fpsT = 0; cam.counter = makeCounter(cam.type, D.settings.aiSens, D.settings.countShallow); cam.t0 = Date.now(); cam.lastTs = -1; $('#ph').style.display = 'none';
   $('#stop').disabled = false; $('#st').textContent = cam.src === 'cam' ? 'Đang đếm. Vào tư thế bắt đầu.' : 'Đang phân tích video…';
   say(cheer('start')); const cv = $('#cv'), ctx = cv.getContext('2d');
+  // Chỉ xử lý khi camera có hình mới, và chừa ~20% thời gian cho giao diện để nút bấm, giọng đọc không bị khựng trên máy yếu.
+  const minGap = lightMode() ? 60 : 33; let vt = -1, next = 0, sum = 0, cnt = 0;
   const loop = () => {
     if (!cam.on) return;
-    if (v.readyState >= 2) {
-      if (cv.width !== v.videoWidth) { cv.width = v.videoWidth; cv.height = v.videoHeight; }
-      let ts = cam.src === 'cam' ? performance.now() : v.currentTime * 1000; if (ts <= cam.lastTs) ts = cam.lastTs + 1; cam.lastTs = ts;
-      let r = null; try { r = detect(v, ts); } catch {}
-      draw(ctx, r?.lm, cv.width, cv.height, false, '#e8361e');
-      const ev = r ? cam.counter.step(r.lm, r.w, cam.src === 'cam' ? Date.now() : ts) : null;
-      cam.fr = (cam.fr || 0) + 1; const nowp = performance.now(); if (!cam.fpsT) cam.fpsT = nowp; if (nowp - cam.fpsT > 1000) { cam.fps = Math.round(cam.fr * 1000 / (nowp - cam.fpsT)); cam.fr = 0; cam.fpsT = nowp; }
-      hud(ev);
-    }
     cam.raf = requestAnimationFrame(loop);
+    const t0 = performance.now(); if (v.readyState < 2 || v.currentTime === vt || t0 < next) return;
+    vt = v.currentTime;
+    if (cv.width !== v.videoWidth || cv.height !== v.videoHeight) { cv.width = v.videoWidth; cv.height = v.videoHeight; }
+    let ts = cam.src === 'cam' ? t0 : v.currentTime * 1000; if (ts <= cam.lastTs) ts = cam.lastTs + 1; cam.lastTs = ts;
+    let r = null; try { r = detect(v, ts); } catch {}
+    const ms = performance.now() - t0; next = t0 + Math.max(minGap - 4, ms * 1.25);
+    // bỏ 5 hình đầu (máy còn khởi động), rồi nhớ tốc độ trung bình của máy để lần sau tự chọn chế độ
+    if (r && ++cnt > 5) { sum += ms; if (cnt % 30 === 0) setAiMs(sum / (cnt - 5)); }
+    draw(ctx, r?.lm, cv.width, cv.height, false, '#e8361e');
+    const ev = r ? cam.counter.step(r.lm, r.w, cam.src === 'cam' ? Date.now() : ts) : null;
+    cam.fr++; if (!cam.fpsT) cam.fpsT = t0; if (t0 - cam.fpsT > 1000) { cam.fps = Math.round(cam.fr * 1000 / (t0 - cam.fpsT)); cam.fr = 0; cam.fpsT = t0; }
+    if (!r && cam.type !== 'hang') cam.counter.state.msg = 'Chưa thấy người — chỉnh lại vị trí điện thoại';
+    hud(ev);
   };
   loop();
 }
@@ -947,7 +973,7 @@ function animFigs() {
   cancelAnimationFrame(figRaf); let last = 0;
   const loop = ts => {
     const els = app.querySelectorAll('svg[data-fig].anim'); if (!els.length) return;
-    if (ts - last > 40) { last = ts; els.forEach(el => { const x = HM.HX[el.dataset.fig]; if (!x) return; const k = (1 - Math.cos(2 * Math.PI * (ts / 1000) / x.sec)) / 2; el.innerHTML = HM.figureSVG(HM.joints(HM.mix(x.A, x.B, k)), x.props); }); }
+    if (ts - last > (lightMode() ? 66 : 40)) { last = ts; els.forEach(el => { const x = HM.HX[el.dataset.fig]; if (!x) return; const k = (1 - Math.cos(2 * Math.PI * (ts / 1000) / x.sec)) / 2; el.innerHTML = HM.figureSVG(HM.joints(HM.mix(x.A, x.B, k)), x.props); }); }
     figRaf = requestAnimationFrame(loop);
   };
   figRaf = requestAnimationFrame(loop);
@@ -1013,7 +1039,7 @@ function hxDialog(id) {
    <button class="btn wide" data-x>Đóng</button></div>`;
   document.body.append(d); d.querySelector('[data-x]').onclick = () => d.remove(); d.onclick = e => { if (e.target === d) d.remove(); };
   // hình động trong hộp thoại (ngoài #app)
-  const el = d.querySelector('svg'); const loop = ts => { if (!d.isConnected) return; const k = (1 - Math.cos(2 * Math.PI * (ts / 1000) / x.sec)) / 2; el.innerHTML = HM.figureSVG(HM.joints(HM.mix(x.A, x.B, k)), x.props); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+  const el = d.querySelector('svg'); let last = 0; const loop = ts => { if (!d.isConnected) return; requestAnimationFrame(loop); if (ts - last < (lightMode() ? 66 : 40)) return; last = ts; const k = (1 - Math.cos(2 * Math.PI * (ts / 1000) / x.sec)) / 2; el.innerHTML = HM.figureSVG(HM.joints(HM.mix(x.A, x.B, k)), x.props); }; requestAnimationFrame(loop);
 }
 function bHome() {
   if (hp.on) return bPlayer();
@@ -1281,7 +1307,7 @@ async function vSetAsync() {
     else if ('speechSynthesis' in window) list = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('vi')).map(v => ({ id: v.name, n: v.name }));
   } catch {}
   el.innerHTML = `<option value="">Mặc định của máy</option>${list.map(v => `<option value="${h(v.id)}" ${v.id === D.settings.voiceName ? 'selected' : ''}>${h(v.n)}</option>`).join('')}`;
-  const nt = $('#svnote'); if (nt) nt.textContent = list.length ? `Máy có ${list.length} giọng tiếng Việt. Thử từng giọng để chọn chất giọng ưng ý.` : 'Chưa thấy giọng tiếng Việt: vào Cài đặt Android → Quản lý chung → Ngôn ngữ và bàn phím → Chuyển văn bản thành giọng nói, chọn Google và tải giọng Tiếng Việt.';
+  const nt = $('#svnote'); if (nt) nt.textContent = list.length ? `Máy có ${list.length} giọng tiếng Việt. Thử từng giọng để chọn chất giọng ưng ý.` : 'Chưa thấy giọng tiếng Việt: mở Cài đặt của điện thoại, gõ "chuyển văn bản" vào ô tìm kiếm, mở mục Chuyển văn bản thành giọng nói (text-to-speech), chọn Google và tải giọng Tiếng Việt.';
 }
 const rng = (id, v, min, max, st) => `<input type="range" id="${id}" min="${min}" max="${max}" step="${st}" value="${v}" style="width:100%">`;
 function vSet() {
@@ -1306,7 +1332,12 @@ function vSet() {
    <label class="f" style="grid-column:1/-1">Nguồn đo khi đếm theo khoảng cách<select id="sds"><option value="auto" ${s.distSrc === 'auto' ? 'selected' : ''}>Tự động (${isNative ? 'cảm biến ánh sáng' : 'camera'})</option>${isNative ? `<option value="light" ${s.distSrc === 'light' ? 'selected' : ''}>Cảm biến ánh sáng</option><option value="prox" ${s.distSrc === 'prox' ? 'selected' : ''}>Cảm biến tiệm cận (chỉ khi ngực sát máy)</option>` : ''}<option value="cam" ${s.distSrc === 'cam' ? 'selected' : ''}>Camera trước (độ che sáng)</option></select></label>
    <p class="sm mut" style="grid-column:1/-1">Số càng cao càng dễ tính rep (nhạy hơn), nhưng dễ đếm nhầm hơn. Đếm thiếu thì tăng lên 4–5; đếm thừa thì giảm.</p></div>
   <div class="card grid2"><label class="f">Nghỉ giữa set mặc định (giây)<input id="sr" inputmode="numeric" value="${s.rest}"></label>
-   <label class="f">Bộ xử lý AI<select id="sdl"><option value="CPU" ${s.delegate !== 'GPU' ? 'selected' : ''}>CPU (ổn định, khuyên dùng Note 9)</option><option value="GPU" ${s.delegate === 'GPU' ? 'selected' : ''}>GPU (nhanh hơn, có thể sai)</option></select></label><label class="f">Thông tin chẩn đoán<select id="sdg"><option value="1" ${s.diag !== false ? 'selected' : ''}>Hiện</option><option value="0" ${s.diag === false ? 'selected' : ''}>Ẩn</option></select></label></div>
+   <label class="f">Bộ xử lý AI<select id="sdl"><option value="CPU" ${s.delegate !== 'GPU' ? 'selected' : ''}>CPU (ổn định, khuyên dùng)</option><option value="GPU" ${s.delegate === 'GPU' ? 'selected' : ''}>GPU (nhanh hơn, có thể sai)</option></select></label><label class="f">Mức xử lý<select id="spf">${[['auto', 'Tự động'], ['light', 'Nhẹ (đỡ nóng, đỡ pin)'], ['full', 'Đầy đủ']].map(([k, n]) => `<option value="${k}" ${(s.perf || 'auto') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="f">Thông tin chẩn đoán<select id="sdg"><option value="1" ${s.diag !== false ? 'selected' : ''}>Hiện</option><option value="0" ${s.diag === false ? 'selected' : ''}>Ẩn</option></select></label></div>
+  <h2>Cấu hình máy này</h2>
+  <div class="card"><table id="devT"><tbody><tr><td>Đang đọc…</td></tr></tbody></table>
+   <div class="grid2" style="margin-top:10px"><button class="btn ai" id="bench">Đo tốc độ AI</button><button class="btn" id="devCp">Sao chép</button>${N ? '<button class="btn" id="appSet" style="grid-column:1/-1">Mở cài đặt pin và thông báo của app</button>' : ''}</div>
+   <p class="sm mut" id="benchO">Đo khoảng 10–30 giây, dùng hình vẽ sẵn, không mở camera.</p>
+   ${N ? '<p class="sm mut">Máy OPPO hay tắt app chạy nền để tiết kiệm pin. Nếu lời nhắc tập không báo: bấm nút trên, vào mục sử dụng pin và cho phép hoạt động nền (background activity).</p>' : ''}</div>
   <h2>Trợ lý AI (tuỳ chọn)</h2>
   <div class="card"><p class="sm">Bản tổng hợp hằng ngày ở trang Tổng kết luôn chạy trên máy, không cần mạng. Nút "Phân tích sâu" dùng Google Gemini (gói miễn phí) với khoá API của chính bạn.</p>
    <ol class="sm"><li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>, đăng nhập Google, bấm "Create API key".</li><li>Sao chép khoá, dán vào ô dưới, bấm "Lưu và kiểm tra".</li></ol>
@@ -1324,6 +1355,32 @@ function vSet() {
   <h2>Giới thiệu</h2>
   <div class="card sm"><p>SKHOE ${isNative ? 'bản app Android' : 'bản web'}. Nhận diện tư thế: <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js" target="_blank" rel="noopener noreferrer">MediaPipe Pose Landmarker</a> (Google), chạy trên máy.</p>
    <p>Đồng hồ Huawei: kết nối trực tiếp cần <a href="https://developer.huawei.com/consumer/en/hms/huaweihealth/" target="_blank" rel="noopener noreferrer">Huawei Health Kit</a>, sẽ làm ở giai đoạn sau. Hiện nhập tay hoặc nhập tệp GPX/TCX.</p></div>`;
+}
+// Bảng cấu hình: đọc ngay trên máy, chỉ hiện trên màn hình, không gửi đi đâu.
+async function devRows() {
+  const i = await devInfo(), wv = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1];
+  const R = [['Máy', i?.model], ['Android', i ? `${i.release} (API ${i.sdk})` : (navigator.userAgent.match(/Android ([\d.]+)/) || [])[1]], ['Chip (SoC)', i?.soc], ['Nhân CPU', navigator.hardwareConcurrency],
+    ['RAM', i?.ramMb ? num(i.ramMb / 1024, 1) + ' GB' : navigator.deviceMemory ? `khoảng ${navigator.deviceMemory} GB` : ''], ['Màn hình', `${Math.round(screen.width * devicePixelRatio)} × ${Math.round(screen.height * devicePixelRatio)}`],
+    ['WebView (bộ hiển thị)', wv], ['Cảm biến ánh sáng', i ? (i.light ? i.lightName || 'Có' : 'Không có') : ''], ['Cảm biến tiệm cận', i ? (i.proximity ? i.proxName || 'Có' : 'Không có') : ''],
+    ['AI xử lý 1 hình', aiMs() ? aiMs() + ' ms' : 'chưa đo'], ['Mức xử lý đang dùng', lightMode() ? 'Nhẹ' : 'Đầy đủ']];
+  return R.filter(x => x[1]);
+}
+async function showDev() { const R = await devRows(), t = $('#devT'); if (t) t.innerHTML = `<tbody>${R.map(([k, v]) => `<tr><td class="mut">${h(k)}</td><td><b>${h(v)}</b></td></tr>`).join('')}</tbody>`; }
+async function benchAI() {
+  const o = $('#benchO'), b = $('#bench'), put = t => { o.textContent = t; }; b.disabled = true;
+  const c = document.createElement('canvas'); c.width = 480; c.height = 360; const g = c.getContext('2d', { willReadFrequently: true }), res = {};
+  try {
+    for (const d of ['CPU', 'GPU']) {
+      put(`Đang đo ${d}…`); P.resetPose(); await loadPose(null, d); if (P.delegateUsed !== d) continue;
+      const a = [];
+      for (let k = 0; k < 20; k++) { if (!b.isConnected) return; g.fillStyle = '#889'; g.fillRect(0, 0, 480, 360); g.fillStyle = '#432'; g.beginPath(); g.arc(240 + k, 80, 30, 0, 7); g.fill(); g.fillRect(200 + k, 115, 80, 200);
+        const t = performance.now(); P.detect(c, t); a.push(performance.now() - t); await new Promise(r => setTimeout(r, 5)); }
+      res[d] = a.slice(5).sort((x, y) => x - y)[7]; // trung vị, bỏ 5 hình đầu
+    }
+    const use = D.settings.delegate === 'GPU' && res.GPU ? 'GPU' : 'CPU'; if (res[use]) setAiMs(res[use]);
+    put(`CPU: ${num(res.CPU)} ms mỗi hình. GPU: ${res.GPU ? num(res.GPU) + ' ms mỗi hình' : 'máy không chạy được'}. ` + (res.GPU && res.GPU < res.CPU * 0.6 ? 'GPU nhanh hơn rõ, bạn có thể thử chọn GPU ở mục Bộ xử lý AI; nếu đếm sai thì đổi lại CPU.' : 'Nên giữ CPU.'));
+    showDev();
+  } catch (e) { put('Không đo được: ' + e.message); } finally { P.resetPose(); b.disabled = false; }
 }
 async function renameProfile(name) { const ix = await V.getIndex(), p = ix.profiles.find(x => x.id === PID); if (p) { p.name = name; await V.setIndex(ix); PNAME = name; } }
 async function geminiModels(key) {
@@ -1356,7 +1413,11 @@ function bSet() {
   $('#saisens').oninput = e => { s.aiSens = +e.target.value; lbl('#sav', s.aiSens); save(); };
   $('#sds').onchange = e => { s.distSrc = e.target.value; save(); };
   $('#sr').onchange = e => { s.rest = Math.max(10, +e.target.value || 120); save(); };
-  $('#sdl').onchange = e => { s.delegate = e.target.value; P.resetPose(); save(); toast('Đã đổi bộ xử lý AI'); };
+  $('#sdl').onchange = e => { s.delegate = e.target.value; P.resetPose(); try { localStorage.removeItem(AIMS); } catch {} save(); showDev(); toast('Đã đổi bộ xử lý AI'); };
+  $('#spf').onchange = e => { s.perf = e.target.value; save(); showDev(); };
+  showDev(); $('#bench').onclick = benchAI;
+  $('#devCp').onclick = async () => { const t = (await devRows()).map(x => x.join(': ')).join('\n'); navigator.clipboard.writeText(t).then(() => toast('Đã sao chép'), () => toast('Không sao chép được')); };
+  const as = $('#appSet'); if (as) as.onclick = () => N.openAppSettings().catch(e => toast(e.message));
   $('#sdg').onchange = e => { s.diag = e.target.value === '1'; save(); };
   $('#sa').onchange = e => { s.profile.age = +e.target.value || 40; save(); };
   $('#sx').onchange = e => { s.profile.sex = e.target.value; save(); };

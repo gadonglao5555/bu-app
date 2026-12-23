@@ -47,7 +47,8 @@ export function makeCounter(type, sens = 3, countShallow = false) {
   const shallowOk = countShallow || k === 4;
   const S = { type, reps: 0, bad: 0, scores: [], faults: {}, phase: 'up', min: 999, max: 0, worst: 0, t0: 0, hangMs: 0, lastT: 0, ema: null, msg: '', swing: [0, 0] };
   const fault = k => (S.faults[k] = (S.faults[k] || 0) + 1);
-  const smooth = v => (S.ema = S.ema == null ? v : S.ema * 0.5 + v * 0.5);
+  // Làm mượt theo thời gian thực: máy chậm (ít hình/giây) không bị trễ và "cùn" biên độ rep như khi làm mượt theo số hình.
+  const smooth = v => (S.ema = S.ema == null ? v : S.ema + (v - S.ema) * S.a);
   const finish = (ok, score, msgs, now) => {
     if (ok) { S.reps++; S.scores.push(score); } else S.bad++;
     msgs.forEach(fault); S.msg = msgs.length ? msgs.join(' · ') : 'Tốt';
@@ -57,6 +58,7 @@ export function makeCounter(type, sens = 3, countShallow = false) {
 
   function step(lm, w, now) { // lm: landmark ảnh (0..1), w: world landmark (mét)
     if (!lm || !w) return null;
+    S.a = S.pt ? Math.min(0.9, Math.max(0.2, 1 - Math.exp(-(now - S.pt) / 80))) : 1; S.pt = now;
     const L = vis(lm, [11, 13, 15, 23]), R = vis(lm, [12, 14, 16, 24]);
     const [sh, el, wr, hp, kn, an] = L >= R ? [11, 13, 15, 23, 25, 27] : [12, 14, 16, 24, 26, 28];
     const need = type === 'pushup' ? [sh, wr] : type === 'squat' ? [hp, an] : null;

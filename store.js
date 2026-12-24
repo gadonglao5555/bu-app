@@ -25,6 +25,8 @@ function db() {
 async function get(k) { const d = await db(); if (!d) return mem[k]; return new Promise(r => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result); q.onerror = () => r(undefined); }); }
 async function put(k, v) { const d = await db(); if (!d) { mem[k] = v; return; } return new Promise(r => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = r; t.onerror = r; }); }
 async function del(k) { const d = await db(); if (!d) { delete mem[k]; return; } return new Promise(r => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = r; t.onerror = r; }); }
+// Các khoá bắt đầu bằng một tiền tố
+async function keysOf(pre) { const d = await db(); if (!d) return Object.keys(mem).filter(k => k.startsWith(pre)); return new Promise(r => { const q = d.transaction('kv').objectStore('kv').getAllKeys(IDBKeyRange.bound(pre, pre + '\uffff')); q.onsuccess = () => r(q.result); q.onerror = () => r([]); }); }
 export const persistent = async () => !!(await db());
 
 async function kek(pin, salt) {
@@ -54,8 +56,16 @@ export async function getIndex() { return (await decObj(await get('index'))) || 
 export async function setIndex(ix) { await put('index', await encObj(ix)); }
 export async function loadProfile(id) { return decObj(await get('vault:' + id)); }
 export async function saveProfile(id, obj) { if (id && obj) await put('vault:' + id, await encObj(obj)); }
+// Giọng thật: mỗi đoạn thu là một bản ghi mã hoá riêng, để thu câu nào chỉ ghi câu đó
+const vk = (pid, id) => `voice:${pid}:${id}`;
+export async function putVoice(pid, id, rec) { await put(vk(pid, id), await encObj(rec)); }
+export async function delVoice(pid, id) { await del(vk(pid, id)); }
+export async function voiceIds(pid) { const p = vk(pid, ''); return (await keysOf(p)).map(k => k.slice(p.length)); }
+export async function allVoice(pid) { const o = {}; for (const id of await voiceIds(pid)) { try { o[id] = await decObj(await get(vk(pid, id))); } catch {} } return o; }
+export async function clearVoice(pid) { for (const id of await voiceIds(pid)) await delVoice(pid, id); }
+
 export async function deleteProfile(id) {
-  await del('vault:' + id); const ix = await getIndex();
+  await del('vault:' + id); await clearVoice(id); const ix = await getIndex();
   ix.profiles = ix.profiles.filter(p => p.id !== id); if (ix.last === id) ix.last = ix.profiles[0]?.id || null; await setIndex(ix);
 }
 
@@ -84,5 +94,6 @@ export async function importBackup(text, pass) {
 }
 export async function wipeAll() {
   const ix = await getIndex(); for (const p of ix.profiles) await del('vault:' + p.id);
+  for (const k of await keysOf('voice:')) await del(k);
   await del('index'); await dropLegacy();
 }

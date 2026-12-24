@@ -4,6 +4,7 @@ import * as P from './pose.js';
 import { N, isNative, LN } from './native.js';
 import * as PL from './plan.js';
 import * as HM from './home.js';
+import * as VC from './voice.js';
 const { loadPose, makeCounter, detect, draw, EXERCISES } = P;
 {
 const $ = s => document.querySelector(s);
@@ -24,12 +25,13 @@ const ICON = {
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
   note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg>',
+  bin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>',
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
 };
 const inFrame = (() => { try { return window.top !== window.self; } catch { return true; } })();
 
 // ---------- Trạng thái ----------
-const DEF = () => ({ v: 2, settings: { voice: true, voiceVol: 1, voiceRate: 1.05, voicePitch: 1, voiceName: '', dialect: 'bac', delegate: 'CPU', perf: 'auto', diag: true, rest: 120, countShallow: false, remind: { mode: 'smart', streak: true, skipRest: true },
+const DEF = () => ({ v: 2, settings: { voice: true, voiceVol: 1, voiceRate: 1.05, voicePitch: 1, voiceName: '', voiceFrom: '', voiceGap: 'tts', myCheer: [], dialect: 'bac', delegate: 'CPU', perf: 'auto', diag: true, rest: 120, countShallow: false, remind: { mode: 'smart', streak: true, skipRest: true },
     sens: 3, aiSens: 3, distSrc: 'auto', gemKey: '', gemModel: '', profile: { age: 40, weight: 70, height: 170, sex: 'Nam' } },
   goals: { reps: 100, gymWeek: 3, kmWeek: 15, weight: 68, remind: '18:30' },
   goal: { type: 'gain', act: 1.375, target: 0, targetBF: 0, waist: 0, neck: 0, hip: 0 }, food: [], ai: {}, home: { ch: null, log: [], qadj: 1 }, foodAI: [], meals: [], notes: [],
@@ -42,8 +44,22 @@ const saveNow = () => { clearTimeout(saveT); return V.saveProfile(PID, D); };
 const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.append(t); setTimeout(() => t.remove(), 2600); };
 
 // ---------- Giọng nói & âm báo ----------
+// Có giọng thật thì ghép các đoạn người dùng tự thu; câu chưa thu đủ thì giọng máy đọc thay hoặc bỏ qua (tuỳ cài đặt).
+const realVoice = () => !!D?.settings.voiceFrom && VC.bankOwner() === D.settings.voiceFrom;
+let ttsUsed = false;
 function say(text, queue) {
-  if (!D?.settings.voice) return; const s = D.settings;
+  if (!D?.settings.voice || !text) return; const s = D.settings;
+  if (realVoice()) {
+    const p = VC.planSpeech(text, VC.has);
+    if (p.full || s.voiceGap === 'skip') { if (!p.clips.length) return; if (ttsUsed && !queue) ttsStop(); VC.play(p.clips, s.voiceVol, queue); return; }
+    const wait = queue ? VC.remaining() : 0; if (!queue) VC.stop();
+    if (wait) { setTimeout(() => tts(text, true), wait * 1000); return; }
+  }
+  tts(text, queue);
+}
+function ttsStop() { ttsUsed = false; if (N) N.speak({ text: '', queue: false }).catch(() => {}); else try { speechSynthesis.cancel(); } catch {} }
+function tts(text, queue) {
+  const s = D?.settings; if (!s) return; ttsUsed = true;
   if (N) { N.speak({ text, rate: s.voiceRate, pitch: s.voicePitch, volume: s.voiceVol, voice: s.voiceName, queue: !!queue }).catch(() => {}); return; }
   if (!('speechSynthesis' in window)) return;
   try { if (!queue) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'vi-VN'; u.rate = s.voiceRate; u.pitch = s.voicePitch; u.volume = s.voiceVol;
@@ -56,7 +72,9 @@ const CHEER = {
   tay: { start: ['Rồi, mần thôi bà con ơi!', 'Bắt đầu nghen!'], mid: ['Trời đất ơi, mạnh dữ thần ôn!', 'Ráng lên nghen, xíu nữa ăn cá lóc nướng trui!', 'Hết sẩy con bà bảy!', 'Khoẻ như trâu cày ruộng luôn!', 'Mần thêm cái nữa đi, đừng có làm biếng nghen!'], end: ['Xong rồi! Giỏi quá trời quá đất!', 'Nghỉ chút đi, đi uống ly nước dừa cho mát!'] },
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
-const cheer = k => pick((CHEER[D?.settings.dialect] || CHEER.bac)[k]);
+// Câu có sẵn + câu người dùng tự thêm. Đang dùng giọng thật thì chỉ chọn câu đã thu, để không lẫn giọng máy vào giữa.
+const cheerPool = k => [...(CHEER[D?.settings.dialect] || CHEER.bac)[k], ...(D?.settings.myCheer || []).filter(x => x.k === k).map(x => x.t)];
+const cheer = k => { let a = cheerPool(k); if (realVoice()) a = a.filter(t => VC.matchPhrase(t, VC.has)); return a.length ? pick(a) : ''; };
 const repSay = n => n % 5 === 0 ? `${n}. ${cheer('mid')}` : String(n);
 let actx = null;
 function beep(f = 880, ms = 180) { try { actx = actx || new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(.3, actx.currentTime); o.start(); o.stop(actx.currentTime + ms / 1000); } catch {} }
@@ -111,12 +129,12 @@ async function legacyScreen() {
     catch { $('#pe').textContent = 'Sai mã PIN'; } };
   $('#ldrop').onclick = () => confirmDlg('Xoá dữ liệu bản cũ trên máy này? Không thể hoàn tác.', async () => { await V.dropLegacy(); lockScreen(); });
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && D && PID) saveNow(); if (document.hidden && !cam.on) P.resetPose(); }); // trả lại bộ nhớ của mô hình AI khi app chạy nền
+document.addEventListener('visibilitychange', () => { if (document.hidden) rvStop(); if (document.hidden && D && PID) saveNow(); if (document.hidden && !cam.on) P.resetPose(); }); // trả lại bộ nhớ của mô hình AI khi app chạy nền
 
 // ---------- Khung ----------
 let PNAME = '', PCOL = COLORS[0];
 const TABS = ['sum', 'home', 'ai', 'gym', 'run', 'body', 'note', 'set'];
-async function start() { const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0]; tab = location.hash.slice(1) || 'sum'; if (!TABS.includes(tab)) tab = 'sum'; render(); remindLoop(); initNotify(); devInfo(); }
+async function start() { const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0]; tab = location.hash.slice(1) || 'sum'; if (!TABS.includes(tab)) tab = 'sum'; render(); remindLoop(); initNotify(); devInfo(); useVoice(); }
 function shell(inner) {
   const T = [['sum', 'Hôm nay'], ['home', 'Tại nhà'], ['ai', 'Đếm AI'], ['gym', 'Gym'], ['run', 'Chạy bộ'], ['body', 'Cơ thể'], ['note', 'Ghi chú']];
   return `<header class="top"><div class="logo">S<b>KHOE</b></div><div class="sp"></div>
@@ -128,11 +146,13 @@ function shell(inner) {
 function render() {
   if (!D) return lockScreen();
   if (tab !== 'ai') stopCam();
+  if (tab !== 'set' && rv.open) rvClose();
+  if (tab !== 'sum') hist.open = false;
   if (tab !== 'home' && hp.on) stopPlayer();
   const V2 = { sum: vSum, home: vHome, ai: vAI, gym: vGym, run: vRun, body: vBody, note: vNote, set: vSet }[tab];
   app.innerHTML = shell(V2());
-  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { tab = b.dataset.go; history.replaceState(null, '', '#' + tab); render(); window.scrollTo(0, 0); });
-  $('#pfBtn').onclick = async () => { await saveNow(); stopCam(); pickProfile(); };
+  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { tab = b.dataset.go; hist.open = false; if (rv.open) rvClose(); history.replaceState(null, '', '#' + tab); render(); window.scrollTo(0, 0); });
+  $('#pfBtn').onclick = async () => { if (rv.open) rvClose(); await saveNow(); stopCam(); pickProfile(); };
   ({ sum: bSum, home: bHome, ai: bAI, gym: bGym, run: bRun, body: bBody, note: bNote, set: bSet })[tab]?.();
   restUI();
 }
@@ -174,7 +194,7 @@ function barsHTML(data, unit) {
 function todayReps() { const k = dkey(Date.now()); return D.sessions.filter(s => dkey(s.t) === k && s.type !== 'hang').reduce((a, s) => a + s.reps, 0); }
 function streak() { const days = new Set([...D.sessions, ...D.gym, ...D.runs, ...D.home.log].map(x => dkey(x.t))); let n = 0, d = new Date(); if (!days.has(dkey(d))) d.setDate(d.getDate() - 1); while (days.has(dkey(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
 function weekCount(arr, f = () => 1) { const s = startOf(Date.now(), 'week').getTime(); return arr.filter(x => x.t >= s).reduce((a, x) => a + f(x), 0); }
-function vSum() { return todayCard() + summaryCard() + vSum0(); }
+function vSum() { return hist.open ? vHist() : todayCard() + summaryCard() + vSum0(); }
 function vSum0() {
   const p = sub.sum, m = sub.sumM, data = series(p, m), [mn, unit] = MET[m], tot = data.reduce((a, d) => a + d.v, 0);
   const tr = todayReps(), g = D.goals, gw = weekCount(D.gym), kw = weekCount(D.runs, r => r.km);
@@ -185,14 +205,10 @@ function vSum0() {
   <div class="chips" role="group" aria-label="Kỳ">${Object.entries(PER).map(([k, [n]]) => `<button class="chip" data-v="${k}" aria-pressed="${k === p}">${n}</button>`).join('')}</div>
   <div class="card">${barsHTML(data, unit)}</div>
   <div class="chips" role="group" aria-label="Chỉ số" id="metc">${Object.entries(MET).map(([k, [n]]) => `<button class="chip" data-v="${k}" aria-pressed="${k === m}">${n}</button>`).join('')}</div>
-  <h2>Gần đây</h2><div class="card list">${recent()}</div>`;
+  <h2>Gần đây</h2><div class="hl-list">${recent()}</div><button class="btn wide" data-hist="all" style="margin-top:8px">Xem tất cả và xoá lịch sử</button>`;
 }
-function recent() {
-  const it = [...D.sessions.map(s => [s.t, `${EXERCISES[s.type].n}: ${s.type === 'hang' ? fmtDur(s.secs) : s.reps + ' rep'}${s.score != null && s.type !== 'hang' ? ` · điểm ${s.score}` : ''}`]),
-    ...D.gym.map(g => [g.t, `Gym: ${g.name} · ${g.ex.length} bài`]), ...D.runs.map(r => [r.t, `Chạy ${num(r.km, 2)} km · ${fmtDur(r.sec)}${r.src === 'huawei' ? ' · đồng hồ Huawei' : ''}`])].sort((a, b) => b[0] - a[0]).slice(0, 8);
-  return it.length ? it.map(([t, s]) => `<div class="it"><div class="grow">${h(s)}</div><span class="sm mut">${h(fmtT(t))}</span></div>`).join('') : '<p class="mut">Chưa có buổi tập nào. Bắt đầu ở tab Đếm AI, Gym hoặc Chạy bộ.</p>';
-}
-function bSum() { bToday(); bSummary(); bindChips('.chips:not(#metc) .chip', v => { sub.sum = v; render(); }); bindChips('#metc .chip', v => { sub.sumM = v; render(); }); }
+function recent() { return histList(histItems().slice(0, 8)) || '<p class="mut">Chưa có buổi tập nào. Bắt đầu ở tab Đếm AI, Gym hoặc Chạy bộ.</p>'; }
+function bSum() { bindHist(); if (hist.open) return; bToday(); bSummary(); bindChips('.chips:not(#metc) .chip', v => { sub.sum = v; render(); }); bindChips('#metc .chip', v => { sub.sumM = v; render(); }); }
 
 // ---------- Tổng hợp hằng ngày (chạy trên máy) và Phân tích sâu (Gemini, tuỳ chọn) ----------
 const dayAgo = n => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d.getTime(); };
@@ -343,9 +359,7 @@ function vAI() {
   ${aiHistory()}`;
 }
 function exChips() { return `<div class="chips" id="exc" role="group" aria-label="Bài tập">${Object.entries(EXERCISES).map(([k, x]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.type}">${h(x.n)}</button>`).join('')}</div>`; }
-function aiHistory() { const B = bestSessIds();
-  return `<h2>Lịch sử</h2><p class="sm mut">🏆 = lần tốt nhất từ trước tới nay của bài đó (nhiều rep nhất, hoặc treo lâu nhất).</p><div class="card list">${D.sessions.slice(-10).reverse().map(s => { const top = B[s.type] === s.id;
-    return `<div class="it ${top ? 'best' : ''}"><div class="grow"><b>${h(EXERCISES[s.type].n)}</b>${top ? ' <span class="tag r">🏆 Tốt nhất</span>' : ''}<br><span class="sm mut">${s.type === 'hang' ? `Treo <b class="hl">${fmtDur(s.secs)}</b>` : `<b class="hl">${s.reps} rep</b>${s.src === 'home' && s.best ? ` · set tốt nhất <b class="hl">${s.best} rep</b>` : ''}${s.bad ? ' · ' + s.bad + ' rep lỗi' : ''}${s.score != null ? ' · điểm ' + s.score : ''}${s.src === 'dist' ? ' · đếm khoảng cách' : s.src === 'touch' ? ' · chạm màn hình' : s.src === 'home' ? ' · tập tại nhà' : ''}`}${Object.entries(s.faults || {}).map(([k, v]) => ` · ${h(k)} ×${v}`).join('')}</span></div><span class="sm mut">${h(fmtT(s.t))}</span></div>`; }).join('') || '<p class="mut">Chưa có.</p>'}</div>`; }
+function aiHistory() { return `<h2>Lịch sử</h2><p class="sm mut">Mỗi loại bài một màu nền. 🏆 = lần tốt nhất từ trước tới nay của bài đó (nhiều rep nhất, hoặc treo lâu nhất).</p>${histBlock(histItems(['sessions']).slice(0, 10), 'all')}`; }
 // Lần tốt nhất của mỗi bài đếm rep: giá trị = set tốt nhất (buổi tại nhà) hoặc số rep cả lượt; treo xà = số giây. Hoà thì giữ lần đạt đầu tiên.
 const sessVal = s => s.type === 'hang' ? (s.secs || 0) : (s.best || s.reps || 0);
 function bestSessIds() { const o = {}, v = {}; D.sessions.forEach(s => { const x = sessVal(s); if (x > 0 && x > (v[s.type] || 0)) { v[s.type] = x; o[s.type] = s.id; } }); return o; }
@@ -470,6 +484,7 @@ async function startProximity() {
   return true;
 }
 function bAI() {
+  bindHist();
   bindChips('#exc .chip', v => { if (cam.on) return toast('Dừng bài hiện tại trước'); cam.type = v; render(); });
   bindChips('#modc .chip', v => { if (cam.on) return toast('Dừng bài hiện tại trước'); cam.mode = v; render(); });
   if (cam.type === 'pushup' && cam.mode !== 'ai') { $('#go').onclick = () => startSimple(); $('#stop').onclick = () => finishCam(true); return; }
@@ -541,6 +556,95 @@ function finishCam(keep) {
   if (keep && (r.reps || r.bad || r.secs)) { D.sessions.push({ id: uid(), t: Date.now(), dur: Math.round((Date.now() - cam.t0) / 1000), src: cam.src, ...r }); save();
     say((cam.type === 'hang' ? `Xong. Treo ${r.secs} giây` : `Xong. ${r.reps} rep` + (r.score != null ? `. Điểm ${r.score}` : '')) + '. ' + cheer('end')); toast('Đã lưu'); }
   render();
+}
+
+// ---------- Lịch sử: màu theo loại bài, xem tất cả, xoá và hoàn tác ----------
+const HT = { pushup: ['Chống đẩy', '#e8361e'], squat: ['Squat', '#2f6fed'], situp: ['Gập bụng', '#e0a100'], pullup: ['Hít xà', '#1f9d57'], hang: ['Treo xà', '#12a5b8'], gym: ['Gym', '#7c4dff'], run: ['Chạy bộ', '#e0408a'], home: ['Tại nhà', '#94683a'] };
+// Trong buổi gym: mỗi bài một màu theo nhóm cơ chính (từ đầu tiên của cột nhóm cơ trong thư viện)
+const MG = [[/^(Chân|Đùi|Mông|Bắp chân|Cổ chân|Cơ gan bàn chân|Vòm)/i, 'Chân, mông', '#2f6fed'], [/^Ngực/i, 'Ngực', '#e8361e'], [/^(Lưng|Xô)/i, 'Lưng, xô', '#1f9d57'], [/^(Vai|Cầu vai|Chóp xoay|Cơ quanh bả vai|Cơ răng)/i, 'Vai', '#e0a100'], [/^(Tay|Cẳng tay)/i, 'Tay', '#e0408a'], [/^(Bụng|Core|Lườn)/i, 'Bụng, core', '#12a5b8'], [/./, 'Khác', '#7d8590']];
+const mgOf = id => { const m = EX.find(x => x[0] === id)?.[3] || '-'; return MG.find(g => g[0].test(m)); };
+function mgLegend() { const s = new Set(D.gym.slice(-8).flatMap(g => g.ex.map(e => mgOf(e.id)))); return s.size ? `<div class="leg">${MG.filter(g => s.has(g)).map(g => `<span><i class="dot" style="--c:${g[2]}"></i>${g[1]}</span>`).join('')}</div>` : ''; }
+const hist = { open: false, f: '', sel: null, n: 40 };
+const hKey = x => x.id || 't' + x.t;
+const SRC = { sessions: () => D.sessions, gym: () => D.gym, runs: () => D.runs, home: () => D.home.log };
+// Buổi tại nhà tự ghi thêm rep vào phần đếm; tìm buổi gốc của dòng đó (bản cũ chưa có hid thì so thời điểm lưu)
+const parentHome = s => s.src !== 'home' ? null : D.home.log.find(x => s.hid ? x.id === s.hid : Math.abs(x.t - s.t) < 1500) || null;
+function histItems(kinds = Object.keys(SRC)) {
+  const all = kinds.length > 1;
+  return kinds.flatMap(k => SRC[k]().filter(x => !(all && k === 'sessions' && parentHome(x))).map(x => ({ k, x, t: x.t, key: k + ':' + hKey(x), ty: k === 'sessions' ? x.type : k === 'runs' ? 'run' : k }))).sort((a, b) => b.t - a.t);
+}
+function histBody() {
+  const B = bestSessIds(), A = gymBestAll(), HB = {}; D.home.log.forEach(x => x.items.forEach(r => { const v = itVal(r); if (v > (HB[r.ex]?.v || 0)) HB[r.ex] = { v, r }; }));
+  return { sessions(s) { const top = B[s.type] === s.id;
+      return [top, `<b>${h(EXERCISES[s.type].n)}</b>${top ? ' <span class="tag r">🏆 Tốt nhất</span>' : ''}<br><span class="sm">${s.type === 'hang' ? `Treo <b class="hl">${fmtDur(s.secs)}</b>` : `<b class="hl">${s.reps} rep</b>${s.src === 'home' && s.best ? ` · set tốt nhất <b class="hl">${s.best} rep</b>` : ''}${s.bad ? ' · ' + s.bad + ' rep lỗi' : ''}${s.score != null ? ' · điểm ' + s.score : ''}${s.src === 'dist' ? ' · đếm khoảng cách' : s.src === 'touch' ? ' · chạm màn hình' : s.src === 'home' ? ' · tập tại nhà' : ''}`}${Object.entries(s.faults || {}).map(([k, v]) => ` · ${h(k)} ×${v}`).join('')}</span>`]; },
+    gym(g) { let any = false; const li = g.ex.map(e => { const b = bestSetOf(e), top = b && A[e.id]?.st === b, m = mgOf(e.id); any = any || top;
+        return `<li style="--c:${m[2]}">${h(exName(e.id).split(' (')[0])}: ${b ? `<b class="hl">${h(setTxt(b))}</b>${top ? ' <span class="tag r">🏆 Kỷ lục</span>' : ''}` : '<span class="mut">chưa xong set</span>'}</li>`; }).join('');
+      return [any, `<b>${h(g.name)}</b><ul class="sm">${li}</ul>`]; },
+    runs(r) { return [false, `<b>${num(r.km, 2)} km</b> · ${fmtDur(r.sec)} · ${pace(r.sec, r.km)}<br><span class="sm">${r.src === 'huawei' ? 'Đồng hồ Huawei' : r.src === 'gps' ? 'GPS điện thoại' : r.src === 'file' ? 'Tệp ' + h(r.fmt || '') : 'Nhập tay'}${r.hr ? ' · ' + r.hr + ' bpm' : ''}${r.kcal ? ' · ' + r.kcal + ' kcal' : ''}</span>`]; },
+    home(x) { const bx = {}; let any = false; x.items.forEach(r => { if (itVal(r) > itVal(bx[r.ex] || {})) bx[r.ex] = r; });
+      const li = Object.entries(bx).filter(([id]) => HM.HX[id]).map(([id, r]) => { const top = HB[id]?.r === r; any = any || top; return `<li>${h(HM.HX[id].n)}: <b class="hl">${r.reps ? r.reps + ' rep' : fmtDur(r.secs)}</b>${top ? ' <span class="tag r">🏆 Kỷ lục</span>' : ''}</li>`; }).join('');
+      return [any, `<b>${h(x.name)}</b> <span class="sm">· ${fmtDur(x.dur)}${x.rate ? ' · ' + HM.RATE[x.rate][0] : ''}</span>${li ? `<ul class="sm">${li}</ul>` : ''}`]; } };
+}
+function histList(items) {
+  const B = histBody(), sel = hist.open ? hist.sel : null;
+  return items.map(i => { const [top, body] = B[i.k](i.x), [n, c] = HT[i.ty];
+    return `<div class="hr ${top ? 'best' : ''}" style="--c:${c}">${sel ? `<input type="checkbox" data-hsel="${h(i.key)}" ${sel.has(i.key) ? 'checked' : ''} aria-label="Chọn">` : ''}<div class="grow">${i.k === 'gym' || i.k === 'home' || i.k === 'runs' ? `<span class="sm" style="font-weight:700">${n} · </span>` : ''}${body}<div class="sm mut">${h(fmtT(i.t))}</div></div>${sel ? '' : `<button class="ib del" data-hdel="${h(i.key)}" aria-label="Xoá mục này">${ICON.bin}</button>`}</div>`; }).join('');
+}
+const histBlock = (items, f) => items.length ? `<div class="hl-list">${histList(items)}</div><button class="btn wide" data-hist="${f}" style="margin-top:8px">Xem tất cả và xoá lịch sử</button>` : '<div class="card"><p class="mut">Chưa có.</p></div>';
+const histShown = () => histItems().filter(i => !hist.f || i.ty === hist.f);
+function vHist() {
+  const all = histItems(), cnt = {}; all.forEach(i => cnt[i.ty] = (cnt[i.ty] || 0) + 1); if (hist.f && !cnt[hist.f]) hist.f = '';
+  const its = histShown(), S = hist.sel;
+  return `<h1>Lịch sử tập</h1><button class="btn" id="hback">← Quay lại</button>
+   <div class="chips" id="hf" role="group" aria-label="Lọc theo loại bài" style="margin:10px 0"><button class="chip" data-v="" aria-pressed="${!hist.f}">Tất cả ${all.length}</button>${Object.entries(HT).filter(([k]) => cnt[k]).map(([k, [n, c]]) => `<button class="chip" data-v="${k}" aria-pressed="${hist.f === k}"><i class="dot" style="--c:${c}"></i>${n} ${cnt[k]}</button>`).join('')}</div>
+   ${its.length ? `<div class="row" style="margin-bottom:10px">${S ? '<button class="btn grow" id="hall">Chọn hết</button><button class="btn grow" id="hcancel">Thôi</button>' : '<button class="btn grow" id="hpick">Chọn nhiều mục để xoá</button>'}</div>` : ''}
+   <div class="hl-list">${histList(its.slice(0, hist.n)) || '<p class="mut">Chưa có buổi tập nào.</p>'}</div>
+   ${its.length > hist.n ? `<button class="btn wide" id="hmore" style="margin-top:8px">Xem thêm (${its.length - hist.n})</button>` : ''}
+   ${S ? `<div class="selbar"><button class="btn pri wide" id="hdels" ${S.size ? '' : 'disabled'}>Xoá ${S.size} mục đã chọn</button></div>` : ''}`;
+}
+function bindHist() {
+  app.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.open = true; hist.f = b.dataset.hist === 'all' ? '' : b.dataset.hist; hist.sel = null; hist.n = 40; tab = 'sum'; history.replaceState(null, '', '#sum'); render(); window.scrollTo(0, 0); });
+  app.querySelectorAll('[data-hdel]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); delHist([b.dataset.hdel]); });
+  if (!hist.open || tab !== 'sum') return;
+  const on = (q, f) => { const e = $(q); if (e) e.onclick = f; };
+  on('#hback', () => { hist.open = false; render(); window.scrollTo(0, 0); });
+  bindChips('#hf .chip', v => { hist.f = v; if (hist.sel) hist.sel = new Set(); hist.n = 40; render(); });
+  on('#hpick', () => { hist.sel = new Set(); render(); }); on('#hcancel', () => { hist.sel = null; render(); });
+  on('#hall', () => { hist.sel = new Set(histShown().map(i => i.key)); render(); }); on('#hmore', () => { hist.n += 40; render(); });
+  app.querySelectorAll('[data-hsel]').forEach(c => c.onchange = () => { c.checked ? hist.sel.add(c.dataset.hsel) : hist.sel.delete(c.dataset.hsel); const d = $('#hdels'); d.disabled = !hist.sel.size; d.textContent = `Xoá ${hist.sel.size} mục đã chọn`; });
+  on('#hdels', () => delHist([...hist.sel]));
+}
+// Tính lại kỷ lục tạ của các bài trong những buổi gym vừa xoá, chỉ khi kỷ lục đang ghi nằm ở chính các buổi đó
+function rebuildPR(gone) {
+  const old = {};
+  for (const id of new Set(gone.flatMap(g => g.ex.map(e => e.id)))) { const p = D.pr[id]; if (!p) continue;
+    if (!gone.some(g => g.ex.some(e => e.id === id && e.sets.some(s => s.d && +s.w === p.w && +s.r === p.r)))) continue;
+    old[id] = p; delete D.pr[id];
+    for (const g of [...D.gym, ...(D.cur ? [D.cur] : [])]) for (const e of g.ex) if (e.id === id) for (const s of e.sets) if (s.d && updatePR(id, s.w, s.r)) D.pr[id].t = s.at || g.t; }
+  return old;
+}
+function delHist(keys) {
+  const K = new Set(keys), rm = { sessions: new Set(), gym: new Set(), runs: new Set(), home: new Set() };
+  histItems(['sessions']).filter(i => K.has(i.key)).forEach(i => { const p = parentHome(i.x); p ? rm.home.add(p) : rm.sessions.add(i.x); });
+  const viaHome = rm.home.size;
+  for (const k of ['gym', 'runs', 'home']) SRC[k]().forEach(x => { if (K.has(k + ':' + hKey(x))) rm[k].add(x); });
+  D.sessions.forEach(s => { const p = parentHome(s); if (p && rm.home.has(p)) rm.sessions.add(s); }); // rep của buổi tại nhà đi cùng buổi đó
+  const n = keys.length; if (!n) return;
+  const go = () => {
+    D.sessions = D.sessions.filter(x => !rm.sessions.has(x)); D.gym = D.gym.filter(x => !rm.gym.has(x)); D.runs = D.runs.filter(x => !rm.runs.has(x)); D.home.log = D.home.log.filter(x => !rm.home.has(x));
+    const oldPR = rebuildPR([...rm.gym]); hist.sel = null; save(); render();
+    undoToast(`Đã xoá ${n} mục`, () => { const back = (a, r) => [...a, ...r].sort((x, y) => x.t - y.t);
+      D.sessions = back(D.sessions, rm.sessions); D.gym = back(D.gym, rm.gym); D.runs = back(D.runs, rm.runs); D.home.log = back(D.home.log, rm.home);
+      for (const [id, p] of Object.entries(oldPR)) if (!D.pr[id] || p.e >= D.pr[id].e) D.pr[id] = p; });
+  };
+  if (n > 1) confirmDlg(`Xoá ${n} mục đã chọn? Biểu đồ, chuỗi ngày và kỷ lục sẽ tính lại theo phần còn lại.`, go);
+  else if (viaHome) confirmDlg('Dòng này thuộc một buổi tập tại nhà. Xoá cả buổi đó?', go);
+  else go();
+}
+function undoToast(msg, undo) {
+  document.querySelectorAll('.toast.undo').forEach(x => x.remove()); const pid = PID, t = document.createElement('div'); t.className = 'toast undo'; t.setAttribute('role', 'status');
+  t.innerHTML = `<span>${h(msg)}</span><button>Hoàn tác</button>`; document.body.append(t); const tm = setTimeout(() => t.remove(), 8000);
+  t.querySelector('button').onclick = () => { clearTimeout(tm); t.remove(); if (PID !== pid || !D) return; undo(); save(); if (!cam.on) render(); };
 }
 
 // ---------- Mục tiêu và ăn uống ----------
@@ -769,9 +873,7 @@ function vGym() {
     const ph = phaseNow(p);
     return `<h1>Hôm nay: ${h(p.days[di].n)}</h1>${tabs}<p class="mut">Giáo án đang theo: <b>${h(p.name)}</b> · ${h(p.freq)}</p>${ph ? `<div class="card sm"><b>Tuần ${ph.w}/12 — giai đoạn ${h(ph.n)}:</b> ${h(ph.d)}</div>` : ''}
     <button class="btn pri wide" id="startDay" style="margin:10px 0">Bắt đầu buổi ${h(p.days[di].n)}</button><button class="btn wide" id="startEmpty">Buổi tự do</button>
-    <h2>Các buổi gần đây</h2><p class="sm mut">Mỗi bài hiện set tốt nhất của buổi đó (1RM ước tính cao nhất). 🏆 = set kỷ lục từ trước tới nay.</p><div class="card list">${(() => { const A = gymBestAll(); return D.gym.slice(-8).reverse().map(g => { const rows = g.ex.map(e => { const b = bestSetOf(e), top = b && A[e.id]?.st === b;
-      return `<li class="${top ? 'best' : ''}">${h(exName(e.id).split(' (')[0])}: ${b ? `<b class="hl">${h(setTxt(b))}</b>${top ? ' <span class="tag r">🏆 Kỷ lục</span>' : ''}` : '<span class="mut">chưa xong set</span>'}</li>`; }).join('');
-    return `<div class="it ${rows.includes('class="best"') ? 'best' : ''}"><div class="grow"><b>${h(g.name)}</b> <span class="sm mut">${h(fmtT(g.t))}</span><ul class="bl sm">${rows}</ul></div></div>`; }).join(''); })() || '<p class="mut">Chưa có.</p>'}</div>`; }
+    <h2>Các buổi gần đây</h2><p class="sm mut">Mỗi bài hiện set tốt nhất của buổi đó (1RM ước tính cao nhất), tô màu theo nhóm cơ. 🏆 = set kỷ lục từ trước tới nay.</p>${mgLegend()}${histBlock(histItems(['gym']).slice(0, 8), 'gym')}`; }
   return `<h1>${h(c.name)}</h1>${tabs}<p class="mut sm">Bắt đầu lúc ${h(fmtT(c.t))}. Tích ✓ mỗi set để bật hẹn giờ nghỉ ${D.settings.rest} giây.</p>
    ${(() => { const A = gymBestAll(c); return c.ex.map((e, ei) => { const pb = A[e.id], cb = bestSetOf(e), newPR = cb && (!pb || setScore(cb) > pb.sc); return `<div class="card"><div class="row"><h3 class="grow">${h(exName(e.id))}</h3><button class="ib" data-delex="${ei}" aria-label="Xoá bài">✕</button></div>${e.note ? `<span class="tag">${h(e.note)}</span>` : ''}<p class="sm" style="margin:4px 0">${pb ? `Tốt nhất trước đây: <b class="hl">${h(setTxt(pb.st))}</b>` : '<span class="mut">Chưa có set nào trước đây.</span>'}${cb ? ` · Hôm nay: <b class="hl">${h(setTxt(cb))}</b>${newPR && pb ? ' <span class="tag r">🏆 Kỷ lục mới</span>' : ''}` : ''}</p>
      <div class="set i"><span>#</span><span>kg</span><span>rep</span><span>✓</span></div>
@@ -796,6 +898,7 @@ function vProg() {
 }
 function updatePR(id, w, r) { w = +w; r = +r; if (!w || !r) return false; const e = w * (1 + r / 30); const o = D.pr[id]; if (!o || e > o.e + 0.01) { D.pr[id] = { w, r, e, t: Date.now() }; return true; } return false; }
 function bGym() {
+  bindHist();
   bindChips('.chips .chip', v => { sub.gym = v; render(); });
   const q = $('#q'); if (q) q.oninput = () => { $('#libl').innerHTML = libList(q.value); bindLib(); };
   const bindLib = () => app.querySelectorAll('[data-libadd]').forEach(b => b.onclick = () => { D.cur.ex.push({ id: b.dataset.libadd, note: '', sets: [{ w: lastSet(b.dataset.libadd)?.w || '', r: '', d: false }] }); save(); toast('Đã thêm vào buổi tập'); });
@@ -853,9 +956,10 @@ function vRun() {
    <label class="f">Calo (kcal)<input id="mc" inputmode="numeric"></label><label class="f">Nguồn<select id="ms"><option value="huawei">Đồng hồ Huawei</option><option value="manual">Nhập tay khác</option></select></label>
    <button class="btn pri" style="grid-column:1/-1">Lưu buổi chạy</button></form>
    <label class="btn wide" style="display:grid;place-items:center;margin-top:8px">Nhập tệp GPX / TCX<input type="file" id="rf" accept=".gpx,.tcx,application/gpx+xml,application/xml,text/xml" hidden></label></div>
-  <h2>Lịch sử</h2><div class="card list">${D.runs.slice(-12).reverse().map(r => `<div class="it"><div class="grow"><b>${num(r.km, 2)} km</b> · ${fmtDur(r.sec)} · ${pace(r.sec, r.km)}<br><span class="sm mut">${r.src === 'huawei' ? 'Đồng hồ Huawei' : r.src === 'gps' ? 'GPS điện thoại' : r.src === 'file' ? 'Tệp ' + h(r.fmt || '') : 'Nhập tay'}${r.hr ? ' · ' + r.hr + ' bpm' : ''}${r.kcal ? ' · ' + r.kcal + ' kcal' : ''}</span></div><span class="sm mut">${h(fmtT(r.t))}</span></div>`).join('') || '<p class="mut">Chưa có.</p>'}</div>`;
+  <h2>Lịch sử</h2>${histBlock(histItems(['runs']).slice(0, 12), 'run')}`;
 }
 function bRun() {
+  bindHist();
   const mt = $('#mt'); const d = new Date(); mt.value = `${dkey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   $('#rman').onsubmit = e => { e.preventDefault(); const km = +$('#mk').value.replace(',', '.'), mn = +$('#mm').value.replace(',', '.'); if (!(km > 0 && mn > 0)) return toast('Nhập quãng đường và thời gian');
     D.runs.push({ id: uid(), t: new Date($('#mt').value).getTime() || Date.now(), km, sec: mn * 60, hr: +$('#mh').value || null, kcal: +$('#mc').value || null, src: $('#ms').value }); save(); toast('Đã lưu'); render(); };
@@ -912,7 +1016,7 @@ function vBody() {
    <label class="f">Chiều cao (cm)<input id="g6" inputmode="numeric" value="${pr.height}"></label>
    <button class="btn pri" style="grid-column:1/-1">Lưu mục tiêu</button></form>
   <p class="sm mut">Giờ nhắc tập: vào <a href="#set">Cài đặt → Nhắc nhở</a>.</p>
-  <h2>Lịch sử</h2><div class="card scroll"><table><thead><tr><th>Ngày</th><th class="n">kg</th><th class="n">Mỡ %</th><th class="n">Eo</th></tr></thead><tbody>${D.body.slice(-12).reverse().map(b => `<tr><td>${h(new Date(b.t).toLocaleDateString('vi-VN'))}</td><td class="n">${num(b.w, 1)}</td><td class="n">${b.f ? num(b.f, 1) : '—'}</td><td class="n">${b.waist ? num(b.waist) : '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Chưa có.</td></tr>'}</tbody></table></div>`;
+  <h2>Lịch sử</h2><div class="card scroll"><table><thead><tr><th>Ngày</th><th class="n">kg</th><th class="n">Mỡ %</th><th class="n">Eo</th><th></th></tr></thead><tbody>${D.body.slice(-12).reverse().map(b => `<tr><td>${h(new Date(b.t).toLocaleDateString('vi-VN'))}</td><td class="n">${num(b.w, 1)}</td><td class="n">${b.f ? num(b.f, 1) : '—'}</td><td class="n">${b.waist ? num(b.waist) : '—'}</td><td class="n"><button class="ib del" data-bdel="${b.t}" aria-label="Xoá lần cân này">${ICON.bin}</button></td></tr>`).join('') || '<tr><td colspan="5" class="mut">Chưa có.</td></tr>'}</tbody></table></div>`;
 }
 function lineSVG(pts) {
   const W = 340, H = 150, ws = pts.map(p => p.w), mn = Math.min(...ws, D.goals.weight) - 1, mx = Math.max(...ws, D.goals.weight) + 1;
@@ -922,6 +1026,8 @@ function lineSVG(pts) {
    <text x="10" y="${H - 4}" font-size="11" fill="currentColor" opacity=".6">${h(new Date(pts[0].t).toLocaleDateString('vi-VN'))}</text><text x="${W - 10}" y="${H - 4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${h(new Date(pts[pts.length - 1].t).toLocaleDateString('vi-VN'))}</text></svg>`;
 }
 function bBody() {
+  app.querySelectorAll('[data-bdel]').forEach(b => b.onclick = () => { const x = D.body.find(y => String(y.t) === b.dataset.bdel); if (!x) return;
+    D.body = D.body.filter(y => y !== x); save(); render(); undoToast('Đã xoá lần cân này', () => { D.body.push(x); D.body.sort((p, q) => p.t - q.t); }); });
   const n = id => +($(id).value || '').replace(',', '.') || null;
   $('#bf').onsubmit = e => { e.preventDefault(); const w = n('#bw'); if (!w) return; const k = dkey(Date.now()); D.body = D.body.filter(b => dkey(b.t) !== k); D.body.push({ t: Date.now(), w, f: n('#bp'), waist: n('#be'), m: n('#bm') }); D.settings.profile.weight = w; save(); toast('Đã lưu'); render(); };
   $('#gf').onsubmit = e => { e.preventDefault(); D.goals = { reps: n('#g1') || 100, gymWeek: n('#g2') || 3, kmWeek: n('#g3') || 10, weight: n('#g4') || 68, remind: D.goals.remind || '18:30' }; D.settings.profile.height = n('#g6') || 170;
@@ -1020,16 +1126,10 @@ function vHome() {
      <p class="sm mut">${q.ex.map(id => h(HM.HX[id].n)).join(' · ')}</p>${q.note ? `<p class="note">${h(q.note)}</p>` : ''}
      <div class="row"><select data-qr="${q.id}" aria-label="Số vòng" style="width:auto;flex:none">${[1, 2, 3].map(r => `<option value="${r}">${r} vòng</option>`).join('')}</select><button class="btn pri grow" data-quick="${q.id}">▶ Bắt đầu</button></div></div>`; }).join('')}
    <button class="btn wide" data-hsub="lib">📖 Thư viện động tác (${Object.keys(HM.HX).length} bài)</button>
-   <h2>Buổi gần đây</h2><p class="sm mut">Mỗi bài hiện set tốt nhất trong buổi (nhiều rep nhất hoặc giữ lâu nhất). 🏆 = kỷ lục từ trước tới nay của bài đó.</p><div class="card list">${homeHist()}</div>
+   <h2>Buổi gần đây</h2><p class="sm mut">Mỗi bài hiện set tốt nhất trong buổi (nhiều rep nhất hoặc giữ lâu nhất). 🏆 = kỷ lục từ trước tới nay của bài đó.</p>${histBlock(histItems(['home']).slice(0, 8), 'home')}
    <p class="sm mut">Nguồn: ${Object.values(HM.SRC).map(([t, u]) => `<a href="${h(u)}" target="_blank" rel="noopener noreferrer">${h(t)}</a>`).join(' · ')}. Lộ trình 30 ngày do SKHOE thiết kế theo nguyên tắc tăng tiến của ACSM, không phải giáo án của một ứng dụng khác.</p>`;
 }
 const itVal = r => r.reps || r.secs || 0;
-function homeHist() {
-  const A = {}; D.home.log.forEach(x => x.items.forEach(r => { const v = itVal(r); if (v > (A[r.ex]?.v || 0)) A[r.ex] = { v, r }; }));
-  return D.home.log.slice(-8).reverse().map(x => { const bx = {}; x.items.forEach(r => { if (itVal(r) > itVal(bx[r.ex] || {})) bx[r.ex] = r; });
-    const rows = Object.entries(bx).filter(([id]) => HM.HX[id]).map(([id, r]) => { const top = A[id]?.r === r; return `<li class="${top ? 'best' : ''}">${h(HM.HX[id].n)}: <b class="hl">${r.reps ? r.reps + ' rep' : fmtDur(r.secs)}</b>${top ? ' <span class="tag r">🏆 Kỷ lục</span>' : ''}</li>`; }).join('');
-    return `<div class="it ${rows.includes('class="best"') ? 'best' : ''}"><div class="grow"><b>${h(x.name)}</b> <span class="sm mut">${h(fmtT(x.t))} · ${fmtDur(x.dur)}${x.rate ? ' · ' + HM.RATE[x.rate][0] : ''}</span>${rows ? `<ul class="bl sm">${rows}</ul>` : ''}</div></div>`; }).join('') || '<p class="mut">Chưa có buổi nào.</p>';
-}
 function hxDialog(id) {
   const x = HM.HX[id], d = document.createElement('div'); d.className = 'dlg';
   d.innerHTML = `<div class="in" role="dialog" aria-modal="true" aria-label="${h(x.n)}"><h2 style="margin-top:0">${h(x.n)} <span class="mut sm">(${h(x.en)})</span></h2>
@@ -1043,6 +1143,7 @@ function hxDialog(id) {
 }
 function bHome() {
   if (hp.on) return bPlayer();
+  bindHist();
   app.querySelectorAll('[data-hsub]').forEach(b => b.onclick = () => { sub.home = b.dataset.hsub; render(); window.scrollTo(0, 0); });
   app.querySelectorAll('[data-hx]').forEach(b => b.onclick = () => hxDialog(b.dataset.hx));
   app.querySelectorAll('[data-chal]').forEach(b => b.onclick = () => { const id = b.dataset.chal; if (D.home.ch && D.home.ch.day <= 30) return; if (D.home.ch) { const old = D.home.ch; startChal(id); if (old.M) { D.home.ch.var = old.var; } return; } startChal(id); });
@@ -1151,7 +1252,7 @@ function saveHome(rate) {
   const rec = { id: uid(), t: Date.now(), kind: m.kind, ref: m.ref, day: m.d || null, name: m.name, dur: hp.dur, items: hp.res, rate };
   D.home.log.push(rec);
   const agg = {}; hp.res.forEach(r => { const k = REPMAP[r.ex]; if (k && r.reps) { agg[k] = agg[k] || { reps: 0, best: 0 }; agg[k].reps += r.reps; agg[k].best = Math.max(agg[k].best, r.reps); } });
-  Object.entries(agg).forEach(([type, a]) => D.sessions.push({ id: uid(), t: Date.now(), dur: 0, src: 'home', type, reps: a.reps, best: a.best, bad: 0, secs: 0, score: null, faults: {} }));
+  Object.entries(agg).forEach(([type, a]) => D.sessions.push({ id: uid(), t: Date.now(), dur: 0, src: 'home', hid: rec.id, type, reps: a.reps, best: a.best, bad: 0, secs: 0, score: null, faults: {} }));
   let note = '';
   if (m.kind === 'chal' && D.home.ch && D.home.ch.day === m.d) {
     const ch = D.home.ch, isTest = HM.dayKind(m.d) === 'test' && ch.id !== 'full';
@@ -1299,8 +1400,92 @@ function bRemind() {
     else { try { if (Notification.permission !== 'granted') await Notification.requestPermission(); setTimeout(() => { try { new Notification(t, { body: b, icon: 'icon-192.png' }); } catch {} say(t); }, 5000); toast('Sẽ báo sau 5 giây'); } catch { toast(t + ' ' + b); } } };
 }
 
+// ---------- Thu giọng thật ----------
+const rv = { open: false, g: 'num', id: '', mic: null, seg: null, one: false, prev: '', msg: '', ids: new Set(), busy: false };
+async function useVoice() { const s = D.settings; if (!s.voiceFrom) { await VC.loadBank(null); return; } if (!await VC.loadBank(s.voiceFrom)) { s.voiceFrom = ''; save(); } }
+const rvGroups = () => VC.groups({ start: cheerBase('start'), mid: cheerBase('mid'), end: cheerBase('end') }, (D.settings.myCheer || []).map(x => x.t), Object.values(HM.HX).map(x => x.n));
+const cheerBase = k => (CHEER[D.settings.dialect] || CHEER.bac)[k];
+const rvG = () => { const a = rvGroups(); return a.find(g => g.id === rv.g) || a[0]; };
+const rvNext = (g, from = '') => { const i = g.items.findIndex(x => x[0] === from); return ([...g.items.slice(i + 1), ...g.items.slice(0, i + 1)].find(x => !rv.ids.has(x[0])) || [''])[0]; };
+async function rvOpen() { rv.ids = new Set(await V.voiceIds(PID)); await VC.loadBank(PID); rv.open = true; rv.id = ''; rv.msg = ''; render(); window.scrollTo(0, 0); }
+function rvStop() { if (rv.mic) { rv.mic.close(); rv.mic = null; } rv.seg = null; }
+function rvClose() { rvStop(); VC.stop(); rv.open = false; useVoice(); }
+function vVoice() {
+  const gs = rvGroups();
+  return `<h1>Giọng thật của bạn</h1><button class="btn" id="rvBack">← Cài đặt</button>
+   <p class="mut">Ngồi chỗ yên tĩnh, để máy cách miệng khoảng một gang tay. Bấm thu rồi đọc từng câu hiện ra, app tự nhận lúc bạn đọc xong và chuyển câu.</p>
+   <div class="chips" id="rvg" role="group" aria-label="Nhóm câu">${gs.map(g => `<button class="chip" data-v="${g.id}" aria-pressed="${g.id === rv.g}"></button>`).join('')}</div>
+   <div id="rvCard"></div>
+   <h2 id="rvH"></h2><p class="sm mut" id="rvD"></p><div class="rvl" id="rvL"></div>
+   ${rv.g === 'cheer' ? `<h2>Thêm câu của riêng bạn</h2><form id="rvAdd" class="card grid2"><label class="f" style="grid-column:1/-1">Câu nói<input id="rvTx" maxlength="80" required placeholder="Ví dụ: Cố lên con gái ơi!" autocomplete="off"></label><label class="f">Nói khi<select id="rvK"><option value="mid">Đang tập</option><option value="start">Bắt đầu</option><option value="end">Tập xong</option></select></label><button class="btn pri" style="align-self:end">Thêm câu</button></form>` : ''}
+   <h2>Dùng khi tập</h2><div class="card"><label class="row" for="rvUse"><input type="checkbox" id="rvUse" ${D.settings.voiceFrom === PID ? 'checked' : ''}> App nói bằng giọng này</label>
+    <label class="f" style="margin-top:10px">Câu nào chưa thu thì<select id="rvGap"><option value="tts" ${D.settings.voiceGap !== 'skip' ? 'selected' : ''}>Giọng máy đọc thay</option><option value="skip" ${D.settings.voiceGap === 'skip' ? 'selected' : ''}>Bỏ qua, không đọc</option></select></label>
+    <div class="grid2" style="margin-top:10px"><button class="btn" id="rvTry">▶ Nghe thử</button><button class="btn danger" id="rvWipe">Xoá hết bản thu</button></div></div>
+   <p class="sm mut">Bản thu mã hoá trên máy, không gửi đi đâu, và đi kèm khi bạn tạo tệp sao lưu. Chỉ thu giọng của người đồng ý.</p>`;
+}
+function rvPaint(flash) {
+  const c = $('#rvCard'); if (!rv.open || !c) return; const g = rvG(), live = !!rv.mic;
+  if (!g.items.some(x => x[0] === rv.id)) rv.id = rvNext(g) || g.items[0][0];
+  const i = g.items.findIndex(x => x[0] === rv.id), it = g.items[i], ok = rv.ids.has(rv.id), left = g.items.filter(x => !rv.ids.has(x[0])).length, mine = (D.settings.myCheer || []).some(x => VC.norm(x.t) === rv.id);
+  c.innerHTML = `<div class="card rv ${rv.id[0] === '#' ? 'num' : ''} ${flash ? 'ok' : live ? 'live' : ''}"><p class="pp-k">${live ? 'Đọc to' : `Câu ${i + 1}/${g.items.length}`}${ok && !live ? ' · đã thu ✓' : ''}</p><div class="rv-t">${h(it[1])}</div>${g.hint?.[it[0]] ? `<p class="sm mut">${h(g.hint[it[0]])}</p>` : ''}
+    <div class="meter"><i id="rvM" style="width:0%"></i></div><p class="sm" id="rvS" role="status" style="min-height:22px">${h(rv.msg)}</p>
+    ${live ? `<div class="grid2"><button class="btn" id="rvEnd">Xong câu này</button><button class="btn" id="rvSkip">Bỏ qua</button><button class="btn" id="rvAgain" ${rv.prev ? '' : 'disabled'}>Thu lại câu trước</button><button class="btn pri" id="rvPause">■ Dừng</button></div>`
+      : `<button class="btn pri big" id="rvGo">● ${ok ? 'Thu lại câu này' : left > 1 ? `Bắt đầu thu (còn ${left} câu)` : 'Thu câu này'}</button>
+       <div class="grid2" style="margin-top:8px"><button class="btn" id="rvPlay" ${ok ? '' : 'disabled'}>▶ Nghe</button><button class="btn danger" id="rvDel" ${ok || mine ? '' : 'disabled'}>Xoá${mine ? ' câu này' : ''}</button></div>
+       <label class="btn wide" style="margin-top:8px">Dùng tệp âm thanh có sẵn<input type="file" id="rvF" accept="audio/*" hidden></label>`}</div>`;
+  $('#rvH').textContent = `${g.n}: đã thu ${g.items.length - left}/${g.items.length}`; $('#rvD').textContent = g.d;
+  rvGroups().forEach(x => { const b = $(`#rvg [data-v="${x.id}"]`), n = x.items.filter(y => rv.ids.has(y[0])).length; if (b) b.textContent = `${x.n} ${n === x.items.length ? '✓' : n + '/' + x.items.length}`; });
+  $('#rvL').innerHTML = g.items.map(x => `<button data-id="${h(x[0])}" class="${rv.ids.has(x[0]) ? 'has' : ''}" aria-current="${x[0] === rv.id}">${h(x[1])}</button>`).join('');
+  app.querySelectorAll('#rvL button').forEach(b => b.onclick = () => { if (rv.mic) return; rv.id = b.dataset.id; rv.msg = ''; rvPaint(); $('#rvCard').scrollIntoView({ block: 'center' }); if (rv.ids.has(rv.id)) VC.play([rv.id], D.settings.voiceVol); });
+  const on = (q, f) => { const e = $(q); if (e) e.onclick = f; };
+  on('#rvGo', rvStart); on('#rvPause', () => { rvStop(); rv.msg = ''; rvPaint(); });
+  on('#rvEnd', () => { if (!rv.seg?.finish()) { rv.msg = 'Chưa nghe thấy tiếng, đọc to hơn một chút'; rvPaint(); } });
+  on('#rvSkip', () => rvStep(true)); on('#rvAgain', () => { rv.id = rv.prev; rv.prev = ''; rv.seg.reset(600); rv.msg = ''; rvPaint(); });
+  on('#rvPlay', () => VC.play([rv.id], D.settings.voiceVol));
+  on('#rvDel', async () => { const id = rv.id; await VC.dropClip(PID, id); rv.ids.delete(id); if (mine) { D.settings.myCheer = D.settings.myCheer.filter(x => VC.norm(x.t) !== id); save(); rv.id = ''; } rv.msg = 'Đã xoá'; rvPaint(); });
+  const f = $('#rvF'); if (f) f.onchange = async () => { const fl = f.files[0], id = rv.id; if (!fl) return; try { const a = await VC.decodeFile(fl); await rvSave(id, a.pcm, a.rate); rv.msg = 'Đã dùng tệp này'; } catch (e) { rv.msg = 'Không đọc được tệp: ' + e.message; } rvPaint(); };
+}
+async function rvSave(id, pcm, rate) {
+  if (!await VC.saveClip(PID, id, pcm, rate)) return false; rv.ids.add(id);
+  const num = rvGroups()[0]; if (!D.settings.voiceFrom && num.items.every(x => rv.ids.has(x[0]))) { D.settings.voiceFrom = PID; save(); const u = $('#rvUse'); if (u) u.checked = true; toast('Đã bật giọng của bạn khi tập'); }
+  return true;
+}
+async function rvStart() {
+  if (rv.mic || rv.busy) return; rv.busy = true; VC.stop(); rv.one = rv.ids.has(rv.id); rv.prev = '';
+  try {
+    const mic = await VC.openMic(ch => { if (!rv.seg) return; rv.seg.push(ch); const m = $('#rvM'); if (m) m.style.width = Math.min(100, rv.seg.level * 500) + '%'; const s = $('#rvS'); if (s && rv.seg.speaking) s.textContent = 'Đang nghe…'; });
+    if (!rv.open || !$('#rvCard')) { mic.close(); return; }
+    rv.mic = mic; rv.seg = new VC.Segmenter(mic.rate, async pcm => { const id = rv.id; rv.seg.reset(700);
+      let ok = false; try { ok = await rvSave(id, pcm, mic.rate); } catch {} if (!rv.mic) { rvPaint(); return; }
+      if (!ok) { rv.msg = 'Chưa rõ, đọc lại nhé'; rvPaint(); return; }
+      rv.prev = id; rv.msg = '✓ Đã thu'; rvStep(false); });
+    rv.msg = 'Bắt đầu đọc'; rvPaint(); $('#rvCard').scrollIntoView({ block: 'center' });
+  } catch (e) { rvStop(); rv.msg = e.name === 'NotAllowedError' ? 'Chưa cho phép dùng micro. Mở cài đặt của app trong điện thoại, mục Quyền, rồi bật Micro.' : 'Không mở được micro: ' + e.message; rvPaint(); }
+  finally { rv.busy = false; }
+}
+function rvStep(skip) {
+  const g = rvG(), nx = rvNext(g, rv.id);
+  if ((rv.one && !skip) || !nx || nx === rv.id) { rvStop(); rv.msg = nx ? '✓ Đã thu' : `Đã thu đủ nhóm ${g.n}`; rvPaint(true); return; }
+  rv.one = false; rv.id = nx; rv.seg.reset(skip ? 400 : 700); if (skip) rv.msg = ''; rvPaint(!skip); if (!skip) setTimeout(() => $('.rv')?.classList.replace('ok', 'live'), 450);
+}
+function bVoice() {
+  rvPaint();
+  $('#rvBack').onclick = () => { rvClose(); render(); window.scrollTo(0, 0); };
+  bindChips('#rvg .chip', v => { rvStop(); rv.g = v; rv.id = ''; rv.msg = ''; render(); });
+  const ad = $('#rvAdd'); if (ad) ad.onsubmit = e => { e.preventDefault(); const t = $('#rvTx').value.trim(), id = VC.norm(t); if (!id) return;
+    if (/\d/.test(id)) return toast('Hãy viết số bằng chữ'); if (rvG().items.some(x => x[0] === id)) return toast('Câu này đã có');
+    rvStop(); D.settings.myCheer = [...(D.settings.myCheer || []), { k: $('#rvK').value, t }]; save(); rv.id = id; rv.msg = ''; render(); $('#rvCard').scrollIntoView({ block: 'center' }); };
+  $('#rvUse').onchange = e => { if (e.target.checked && !rv.ids.size) { e.target.checked = false; return toast('Thu vài câu trước đã'); } D.settings.voiceFrom = e.target.checked ? PID : ''; save(); };
+  $('#rvGap').onchange = e => { D.settings.voiceGap = e.target.value; save(); };
+  $('#rvTry').onclick = () => { if (rv.mic) return; const c = cheerPool('mid').map(t => VC.matchPhrase(t, VC.has)).filter(Boolean), ids = ['1', '2', '3', '24', '35'].flatMap(t => VC.matchPhrase(t, VC.has) || []).concat(c.length ? pick(c) : []); ids.length ? VC.play(ids, D.settings.voiceVol) : toast('Thu vài số trước đã'); };
+  $('#rvWipe').onclick = () => confirmDlg('Xoá hết bản thu giọng của hồ sơ này? Không thể hoàn tác.', async () => { rvStop(); await V.clearVoice(PID); rv.ids.clear(); await VC.loadBank(PID); if (D.settings.voiceFrom === PID) D.settings.voiceFrom = ''; save(); render(); });
+}
+
 // ---------- Cài đặt ----------
 async function vSetAsync() {
+  const vf = $('#svf'); if (vf) { const ix = await V.getIndex(); let o = '<option value="">Giọng máy</option>';
+    for (const p of ix.profiles) { const n = (await V.voiceIds(p.id)).length; if (n) o += `<option value="${h(p.id)}" ${p.id === D.settings.voiceFrom ? 'selected' : ''}>Giọng thật của ${h(p.name)} (${n} câu)</option>`; }
+    vf.innerHTML = o; }
   const el = $('#svn'); if (!el) return; let list = [];
   try {
     if (N) { const r = await N.voices(); list = (r.voices || []).map(v => ({ id: v.name, n: v.name + (v.network ? ' (cần mạng)' : '') + (v.installed === false ? ' (chưa tải)' : '') })); }
@@ -1311,6 +1496,7 @@ async function vSetAsync() {
 }
 const rng = (id, v, min, max, st) => `<input type="range" id="${id}" min="${min}" max="${max}" step="${st}" value="${v}" style="width:100%">`;
 function vSet() {
+  if (rv.open) return vVoice();
   const s = D.settings, ix = PNAME;
   return `<h1>Cài đặt</h1>
   <h2>Hồ sơ: ${h(ix)}</h2>
@@ -1321,10 +1507,13 @@ function vSet() {
   ${remindCard()}
   <h2>Giọng đọc</h2>
   <div class="card"><div class="row"><label class="row grow" for="sv"><input type="checkbox" id="sv" ${s.voice ? 'checked' : ''}> Đọc to số rep, lỗi tư thế, hết giờ nghỉ</label><button class="btn" id="tv">Nghe thử</button></div>
+   <label class="f" style="margin-top:8px">App nói bằng<select id="svf"><option value="">Giọng máy</option></select></label>
+   <button class="btn pri wide" id="rvOpen" style="margin-top:10px">🎙 Thu giọng thật của bạn</button>
+   <p class="sm mut">Bạn đọc số đếm và câu cổ vũ một lần, app dùng đúng giọng bạn khi tập. Bản thu nằm trên máy, được mã hoá.</p>
    <div class="grid2" style="margin-top:8px"><label class="f">Âm lượng: <b id="svv">${Math.round(s.voiceVol * 100)}%</b>${rng('svol', s.voiceVol, 0.1, 1, 0.05)}</label><label class="f">Tốc độ: <b id="srv">${s.voiceRate}</b>${rng('srate', s.voiceRate, 0.6, 1.6, 0.05)}</label>
    <label class="f">Cao độ giọng: <b id="spv">${s.voicePitch}</b>${rng('spitch', s.voicePitch, 0.6, 1.6, 0.05)}</label>
    <label class="f">Kiểu cổ vũ<select id="sdi"><option value="bac" ${s.dialect === 'bac' ? 'selected' : ''}>Miền Bắc</option><option value="nam" ${s.dialect === 'nam' ? 'selected' : ''}>Miền Nam</option><option value="tay" ${s.dialect === 'tay' ? 'selected' : ''}>Miền Tây (vui tính)</option></select></label>
-   <label class="f" style="grid-column:1/-1">Giọng đọc<select id="svn"><option>Đang tải…</option></select></label></div>
+   <label class="f" style="grid-column:1/-1">Giọng máy<select id="svn"><option>Đang tải…</option></select></label></div>
    <p class="sm mut" id="svnote"></p>
    <p class="sm mut">Âm lượng ở đây là so với âm lượng nhạc của máy; muốn to hơn nữa thì tăng nút âm lượng của điện thoại. "Kiểu cổ vũ" đổi câu nói theo vùng miền (cứ 5 rep có 1 câu). Chất giọng Bắc/Nam thật sự phụ thuộc giọng đọc mà máy có; Google thường chỉ có vài giọng tiếng Việt.</p></div>
   <h2>Độ nhạy khi đếm</h2>
@@ -1350,7 +1539,7 @@ function vSet() {
    <div id="exOut"></div>
    <form id="im" class="grid2" style="margin-top:12px"><label class="f">Tệp sao lưu<input type="file" id="if" accept=".json,.bu,application/json"></label><label class="f">hoặc dán nội dung<textarea id="it" rows="2"></textarea></label><label class="f">Mật khẩu<input id="ip" type="password" required></label><button class="btn">Khôi phục vào hồ sơ này</button></form></div>
   <h2>Quyền riêng tư</h2>
-  <div class="card sm"><ul><li>Không cần PIN hay vân tay: mở app là tập. Đổi lại, ai cầm được điện thoại đang mở khoá cũng xem được dữ liệu trong app. Hãy dùng khoá màn hình của điện thoại.</li><li>Dữ liệu từng hồ sơ nằm trên máy, mã hoá AES-256-GCM bằng ${isNative ? 'khoá trong Android Keystore (chip bảo mật của máy)' : 'khoá không xuất được của trình duyệt'}. Android không sao lưu dữ liệu app này ra ngoài.</li><li>Không máy chủ, không tài khoản, không quảng cáo, không theo dõi. Ảnh camera chỉ xử lý trong bộ nhớ, không ghi lại.</li></ul>
+  <div class="card sm"><ul><li>Không cần PIN hay vân tay: mở app là tập. Đổi lại, ai cầm được điện thoại đang mở khoá cũng xem được dữ liệu trong app. Hãy dùng khoá màn hình của điện thoại.</li><li>Dữ liệu từng hồ sơ nằm trên máy, mã hoá AES-256-GCM bằng ${isNative ? 'khoá trong Android Keystore (chip bảo mật của máy)' : 'khoá không xuất được của trình duyệt'}. Android không sao lưu dữ liệu app này ra ngoài.</li><li>Không máy chủ, không tài khoản, không quảng cáo, không theo dõi. Ảnh camera chỉ xử lý trong bộ nhớ, không ghi lại. Micro chỉ mở khi bạn bấm thu giọng; bản thu mã hoá trên máy.</li></ul>
    <button class="btn" id="wipe" style="color:var(--red)">Xoá toàn bộ dữ liệu của mọi hồ sơ</button></div>
   <h2>Giới thiệu</h2>
   <div class="card sm"><p>SKHOE ${isNative ? 'bản app Android' : 'bản web'}. Nhận diện tư thế: <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js" target="_blank" rel="noopener noreferrer">MediaPipe Pose Landmarker</a> (Google), chạy trên máy.</p>
@@ -1395,6 +1584,7 @@ async function geminiModels(key) {
   return { main, lite };
 }
 function bSet() {
+  if (rv.open) return bVoice();
   vSetAsync(); bRemind(); const s = D.settings;
   const lbl = (id, t) => { const e = $(id); if (e) e.textContent = t; };
   $('#pn').onchange = e => { const v = e.target.value.trim(); if (v) renameProfile(v).then(() => toast('Đã đổi tên')); };
@@ -1403,12 +1593,14 @@ function bSet() {
   $('#pswitch').onclick = async () => { await saveNow(); pickProfile(); };
   $('#pdel').onclick = () => confirmDlg(`Xoá hồ sơ "${PNAME}" và toàn bộ dữ liệu của hồ sơ này? Không thể hoàn tác.`, async () => { await V.deleteProfile(PID); D = null; PID = null; lockScreen(); });
   $('#sv').onchange = e => { s.voice = e.target.checked; save(); };
-  $('#tv').onclick = () => { const o = s.voice; s.voice = true; say(`Một. Hai. Ba. Bốn. Năm. ${cheer('mid')}`); s.voice = o; };
+  $('#rvOpen').onclick = rvOpen;
+  $('#svf').onchange = async e => { s.voiceFrom = e.target.value; save(); await useVoice(); const o = s.voice; s.voice = true; say(`1. 2. 3. ${cheer('mid')}`); s.voice = o; };
+  $('#tv').onclick = () => { const o = s.voice; s.voice = true; say(`1. 2. 3. 4. 5. ${cheer('mid')}`); s.voice = o; };
   $('#svol').oninput = e => { s.voiceVol = +e.target.value; lbl('#svv', Math.round(s.voiceVol * 100) + '%'); save(); };
   $('#srate').oninput = e => { s.voiceRate = +e.target.value; lbl('#srv', s.voiceRate); save(); };
   $('#spitch').oninput = e => { s.voicePitch = +e.target.value; lbl('#spv', s.voicePitch); save(); };
   $('#sdi').onchange = e => { s.dialect = e.target.value; save(); const o = s.voice; s.voice = true; say(cheer('mid')); s.voice = o; };
-  $('#svn').onchange = e => { s.voiceName = e.target.value; save(); const o = s.voice; s.voice = true; say('Xin chào, mình là giọng đọc này.'); s.voice = o; };
+  $('#svn').onchange = e => { s.voiceName = e.target.value; save(); tts('Xin chào, mình là giọng đọc này.'); };
   $('#ssens').oninput = e => { s.sens = +e.target.value; lbl('#ssv', s.sens); save(); };
   $('#saisens').oninput = e => { s.aiSens = +e.target.value; lbl('#sav', s.aiSens); save(); };
   $('#sds').onchange = e => { s.distSrc = e.target.value; save(); };
@@ -1425,14 +1617,17 @@ function bSet() {
     try { const m = await geminiModels(k); s.gemKey = k; s.gemModel = m.main; s.gemLite = m.lite; await saveNow(); $('#gkey').value = ''; lbl('#gkst', 'Khoá dùng được · phân tích: ' + m.main + (m.lite ? ' · tính nhanh: ' + m.lite : '')); }
     catch (err) { lbl('#gkst', 'Không dùng được khoá: ' + err.message); } };
   const gd = $('#gdel'); if (gd) gd.onclick = () => { s.gemKey = ''; s.gemModel = ''; s.gemLite = undefined; save(); render(); };
-  $('#ex').onsubmit = async e => { e.preventDefault(); const txt = await V.exportBackup({ ...D, settings: { ...D.settings, gemKey: '' } }, $('#xp').value); $('#xp').value = '';
+  $('#ex').onsubmit = async e => { e.preventDefault(); const txt = await V.exportBackup({ ...D, settings: { ...D.settings, gemKey: '', voiceFrom: '' }, _voice: await V.allVoice(PID) }, $('#xp').value); $('#xp').value = '';
     const name = `skhoe-saoluu-${dkey(Date.now())}.json`; let dl = false;
     let where = ''; if (N) { try { where = (await N.saveFile({ name, text: txt })).path; dl = true; } catch (e) { toast(e.message); } }
     else try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; document.body.append(a); a.click(); a.remove(); dl = !inFrame; } catch {}
-    $('#exOut').innerHTML = `<p class="sm">${dl ? 'Đã lưu tệp ' + h(where || name) + '. ' : ''}Bạn cũng có thể sao chép nội dung đã mã hoá:</p><div class="row"><button class="btn" id="cpy">Sao chép</button><span class="sm mut">${num(txt.length / 1024, 1)} KB</span></div>`;
-    $('#cpy').onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Đã sao chép'), () => toast('Không sao chép được')); };
+    $('#exOut').innerHTML = `<p class="sm">${dl ? 'Đã lưu tệp ' + h(where || name) + '. ' : ''}${txt.length > 1e6 ? `Tệp có kèm giọng thu, nặng ${num(txt.length / 1048576, 1)} MB.</p>` : `Bạn cũng có thể sao chép nội dung đã mã hoá:</p><div class="row"><button class="btn" id="cpy">Sao chép</button><span class="sm mut">${num(txt.length / 1024, 1)} KB</span></div>`}`;
+    if ($('#cpy')) $('#cpy').onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Đã sao chép'), () => toast('Không sao chép được')); };
   $('#im').onsubmit = async e => { e.preventDefault(); try { const f = $('#if').files[0]; const txt = f ? await f.text() : $('#it').value.trim(); const obj = await V.importBackup(txt, $('#ip').value);
-      confirmDlg(`Khôi phục sẽ thay dữ liệu hồ sơ "${PNAME}" bằng bản sao lưu (${obj.sessions?.length || 0} buổi đếm, ${obj.gym?.length || 0} buổi gym, ${obj.runs?.length || 0} buổi chạy). Tiếp tục?`, () => { D = merge(obj); save(); toast('Đã khôi phục'); render(); }); }
+      confirmDlg(`Khôi phục sẽ thay dữ liệu hồ sơ "${PNAME}" bằng bản sao lưu (${obj.sessions?.length || 0} buổi đếm, ${obj.gym?.length || 0} buổi gym, ${obj.runs?.length || 0} buổi chạy). Tiếp tục?`, async () => {
+        const vo = obj._voice || {}; delete obj._voice; D = merge(obj); D.settings.voiceFrom = '';
+        if (Object.keys(vo).length) { await V.clearVoice(PID); for (const [k, r] of Object.entries(vo)) await V.putVoice(PID, k, r); D.settings.voiceFrom = PID; }
+        await saveNow(); await useVoice(); toast('Đã khôi phục'); render(); }); }
     catch { toast('Sai mật khẩu hoặc tệp hỏng'); } };
   $('#wipe').onclick = () => confirmDlg('Xoá vĩnh viễn dữ liệu của MỌI hồ sơ trên máy này? Không thể hoàn tác.', async () => { await V.wipeAll(); D = null; PID = null; lockScreen(); });
 }

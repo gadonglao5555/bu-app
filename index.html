@@ -164,6 +164,29 @@ b.hl{font-weight:800;color:var(--ink)}li.best b.hl{color:var(--red)}
 .set.top input{border-color:var(--red);background:color-mix(in srgb,var(--red) 8%,var(--bg))}
 .trow .ti{font-size:26px;width:36px;text-align:center;flex:none}
 .trow + .btn,.trow + .row{margin:8px 0 4px}
+/* lịch sử: mỗi loại bài một màu nền (biến --c đặt trên từng dòng) */
+.hl-list{display:grid;gap:8px}
+.hr{display:flex;gap:10px;align-items:flex-start;padding:10px 8px 10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);background:color-mix(in srgb,var(--c) 20%,var(--card));border-color:color-mix(in srgb,var(--c) 40%,var(--card));box-shadow:inset 6px 0 0 var(--c)}
+.hr>.grow{padding-top:2px}
+.hr.best{box-shadow:inset 6px 0 0 var(--c),0 0 0 2px var(--c)}
+.hr input[type=checkbox]{flex:none;margin-top:8px}
+.hr ul{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:4px}
+.hr ul li{padding:4px 8px;border-radius:8px;background:var(--card)}
+.hr ul li[style]{background:color-mix(in srgb,var(--c) 24%,var(--card));box-shadow:inset 4px 0 0 var(--c);padding-left:12px}
+.ib.del{width:44px;height:44px;border:0;background:none;color:var(--mut)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:4px;background:var(--c);flex:none}
+.leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--mut);margin:0 0 8px}.leg span{display:inline-flex;align-items:center;gap:5px}
+#hf .chip{display:inline-flex;align-items:center;gap:8px;font-size:15px;padding:6px 12px}
+.toast.undo{display:flex;align-items:center;gap:12px;top:auto;bottom:calc(84px + env(safe-area-inset-bottom));width:max-content}
+.toast.undo button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--red);color:#fff;font-weight:700}
+.selbar{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));z-index:4;background:var(--bg);padding:8px 0;margin-top:8px}
+/* thu giọng thật */
+.rv{text-align:center}.rv-t{font-size:clamp(28px,9vw,44px);font-weight:800;line-height:1.15;margin:10px 0;overflow-wrap:anywhere}
+.rv.num .rv-t{font-size:min(28vw,120px);line-height:1}
+.rv.live{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}.rv.ok{border-color:var(--ok);box-shadow:0 0 0 2px var(--ok)}
+.rv .meter{height:14px}.rv .meter i{transition:width .06s linear}
+.rvl{display:flex;flex-wrap:wrap;gap:8px}.rvl button{min-height:48px;min-width:52px;padding:6px 12px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:700;text-align:left}
+.rvl button.has{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--card))}.rvl button[aria-current=true]{outline:3px solid var(--ink);outline-offset:1px}
 /* màn hẹp (OPPO A73 rộng 360px): chữ tab vừa ô, chọn bài xếp 2 cột để nút Bắt đầu lên cao hơn */
 @media (max-width:380px){nav.tabs button{font-size:11px;letter-spacing:-.01em;padding-left:0;padding-right:0}
 #exc,#modc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}

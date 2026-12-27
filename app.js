@@ -358,7 +358,7 @@ function vAI() {
   if (simple) return `<h1>Đếm chống đẩy</h1>${exChips()}${modes}${vSimple()}${aiHistory()}`;
   return `<h1>${cam.type === 'pushup' ? 'Chống đẩy — AI phân tích kỹ thuật' : 'Đếm rep bằng AI'}</h1>
   ${exChips()}${modes}<div class="stage" id="stage"><video id="vid" playsinline muted></video><canvas id="cv"></canvas>
-   <div class="hud"><div class="t"><span id="hs">Điểm —</span><span id="hb"></span></div><div class="n" id="hn">0</div><div class="m" id="hm"></div><div class="sm" id="hd" style="padding:0 12px 8px;opacity:.85;text-align:center"></div></div>
+   <div class="hud"><div class="t"><span id="hs"></span><span id="hb"></span></div><div class="n" id="hn"></div><div class="m" id="hm"></div><div class="sm" id="hd" style="padding:0 12px 8px;opacity:.85;text-align:center"></div></div>
    <div class="ph" id="ph"><div><p style="font-weight:600;color:#fff">${h(e.n)}</p><p class="sm">${h(e.tip)}</p></div></div></div>
   <div class="row"><button class="btn pri grow" id="go">Bắt đầu bằng camera trước</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>${voiceChips(cam.type === 'hang' ? 'saySec' : 'sayRep')}
   <label class="btn wide" style="display:grid;place-items:center;margin-top:8px">Phân tích video đã quay<input type="file" id="vf" accept="video/*" hidden></label>

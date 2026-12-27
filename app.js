@@ -5,6 +5,7 @@ import { N, isNative, LN } from './native.js';
 import * as PL from './plan.js';
 import * as HM from './home.js';
 import * as VC from './voice.js';
+import * as F from './face.js';
 const { loadPose, makeCounter, detect, draw, EXERCISES } = P;
 {
 const $ = s => document.querySelector(s);
@@ -31,12 +32,13 @@ const ICON = {
 const inFrame = (() => { try { return window.top !== window.self; } catch { return true; } })();
 
 // ---------- Trạng thái ----------
-const DEF = () => ({ v: 2, settings: { voice: true, voiceVol: 1, voiceRate: 1.05, voicePitch: 1, voiceName: '', voiceFrom: '', voiceGap: 'tts', myCheer: [], dialect: 'bac', delegate: 'CPU', perf: 'auto', diag: true, rest: 120, countShallow: false, remind: { mode: 'smart', streak: true, skipRest: true },
-    sens: 3, aiSens: 3, distSrc: 'auto', gemKey: '', gemModel: '', profile: { age: 40, weight: 70, height: 170, sex: 'Nam' } },
+const DEF = () => ({ v: 2, trash: [], settings: { voice: true, sayRep: true, saySec: true, voiceVol: 1, voiceRate: 1.05, voicePitch: 1, voiceName: '', voiceFrom: '', voiceGap: 'tts', myCheer: [], dialect: 'bac', delegate: 'CPU', perf: 'auto', diag: true, rest: 120, countShallow: false, remind: { mode: 'smart', streak: true, skipRest: true },
+    sens: 3, aiSens: 3, distSrc: 'auto', distV: 2, gemKey: '', gemModel: '', profile: { age: 40, weight: 70, height: 170, sex: 'Nam' } },
   goals: { reps: 100, gymWeek: 3, kmWeek: 15, weight: 68, remind: '18:30' },
   goal: { type: 'gain', act: 1.375, target: 0, targetBF: 0, waist: 0, neck: 0, hip: 0 }, food: [], ai: {}, home: { ch: null, log: [], qadj: 1 }, foodAI: [], meals: [], notes: [],
   sessions: [], gym: [], runs: [], body: [], pr: {}, prog: { id: 'ss', day: 0, tm: { squat: 80, bench: 60, dead: 100, ohp: 40 }, week: 1 }, cur: null });
-const merge = d => { const b = DEF(); d = d || {}; return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}), profile: { ...b.settings.profile, ...((d.settings || {}).profile || {}) }, remind: { ...b.settings.remind, ...((d.settings || {}).remind || {}) } }, home: { ...b.home, ...(d.home || {}) },
+const merge = d => { const b = DEF(); d = d || {}; if (d.settings && d.settings.distV !== 2) { d.settings.distSrc = 'auto'; d.settings.distV = 2; } // 2026-12-27: mặc định mới là đo khoảng cách khuôn mặt
+  return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}), profile: { ...b.settings.profile, ...((d.settings || {}).profile || {}) }, remind: { ...b.settings.remind, ...((d.settings || {}).remind || {}) } }, home: { ...b.home, ...(d.home || {}) },
   goals: { ...b.goals, ...(d.goals || {}) }, goal: { ...b.goal, ...(d.goal || {}) }, prog: { ...b.prog, ...(d.prog || {}) } }; };
 let D = null, PID = null, tab = 'sum', sub = { sum: 'day', sumM: 'reps', gym: 'log', home: 'main' }, saveT = 0;
 const save = () => { clearTimeout(saveT); const id = PID, d = D; saveT = setTimeout(() => V.saveProfile(id, d), 300); };
@@ -75,7 +77,16 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 // Câu có sẵn + câu người dùng tự thêm. Đang dùng giọng thật thì chỉ chọn câu đã thu, để không lẫn giọng máy vào giữa.
 const cheerPool = k => [...(CHEER[D?.settings.dialect] || CHEER.bac)[k], ...(D?.settings.myCheer || []).filter(x => x.k === k).map(x => x.t)];
 const cheer = k => { let a = cheerPool(k); if (realVoice()) a = a.filter(t => VC.matchPhrase(t, VC.has)); return a.length ? pick(a) : ''; };
-const repSay = n => n % 5 === 0 ? `${n}. ${cheer('mid')}` : String(n);
+// Tắt riêng được phần đọc số rep và phần đọc số giây; câu cổ vũ, lỗi tư thế và tiếng bíp vẫn giữ.
+const repOn = () => D?.settings.sayRep !== false, secOn = () => D?.settings.saySec !== false;
+const repSay = n => [repOn() ? String(n) : '', n % 5 === 0 ? cheer('mid') : ''].filter(Boolean).join('. ');
+const amount = s => s.reps ? (repOn() ? `, ${s.reps} lần` : '') : s.secs && secOn() ? `, ${s.secs} giây` : '';
+const voiceChips = (only = '') => `<div class="chips" role="group" aria-label="Giọng đọc khi tập" style="margin:8px 0">${[['sayRep', 'số rep', repOn()], ['saySec', 'số giây', secOn()]].filter(x => !only || x[0] === only).map(([k, n, on]) => `<button class="chip" data-say="${k}" aria-pressed="${on}">${sayLbl(n, on)}</button>`).join('')}</div>`;
+const sayLbl = (n, on) => `${on ? '🔊' : '🔇'} Đọc ${n}: ${on ? 'bật' : 'tắt'}`;
+function bindVoiceChips() { // không vẽ lại màn hình để bấm được cả khi đang đếm
+  app.querySelectorAll('[data-say]').forEach(b => b.onclick = () => { const k = b.dataset.say, on = D.settings[k] = D.settings[k] === false; save();
+    b.setAttribute('aria-pressed', on); b.textContent = sayLbl(k === 'sayRep' ? 'số rep' : 'số giây', on); if (!on) { VC.stop(); ttsStop(); } });
+}
 let actx = null;
 function beep(f = 880, ms = 180) { try { actx = actx || new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; o.connect(g); g.connect(actx.destination); g.gain.setValueAtTime(.3, actx.currentTime); o.start(); o.stop(actx.currentTime + ms / 1000); } catch {} }
 const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
@@ -129,7 +140,7 @@ async function legacyScreen() {
     catch { $('#pe').textContent = 'Sai mã PIN'; } };
   $('#ldrop').onclick = () => confirmDlg('Xoá dữ liệu bản cũ trên máy này? Không thể hoàn tác.', async () => { await V.dropLegacy(); lockScreen(); });
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) rvStop(); if (document.hidden && D && PID) saveNow(); if (document.hidden && !cam.on) P.resetPose(); }); // trả lại bộ nhớ của mô hình AI khi app chạy nền
+document.addEventListener('visibilitychange', () => { if (document.hidden) rvStop(); if (document.hidden && D && PID) saveNow(); if (document.hidden && !cam.on) { P.resetPose(); F.resetFace(); } }); // trả lại bộ nhớ của mô hình AI khi app chạy nền
 
 // ---------- Khung ----------
 let PNAME = '', PCOL = COLORS[0];
@@ -171,7 +182,7 @@ const stepBack = (d, p, n) => { const x = new Date(d);
   if (p === 'month') x.setMonth(x.getMonth() - n); if (p === 'quarter') x.setMonth(x.getMonth() - 3 * n); if (p === 'year') x.setFullYear(x.getFullYear() - n); return x; };
 const PER = { day: ['Ngày', 14], week: ['Tuần', 12], month: ['Tháng', 12], quarter: ['Quý', 8], year: ['Năm', 5] };
 const MET = {
-  reps: ['Rep đếm bằng AI', 'rep', () => D.sessions.filter(s => s.type !== 'hang').map(s => [s.t, s.reps])],
+  reps: ['Số rep', 'rep', () => D.sessions.filter(s => s.type !== 'hang').map(s => [s.t, s.reps])],
   vol: ['Khối lượng gym', 'kg', () => D.gym.map(g => [g.t, g.ex.reduce((a, e) => a + e.sets.filter(s => s.d).reduce((b, s) => b + (+s.w || 0) * (+s.r || 0), 0), 0)])],
   km: ['Quãng đường chạy', 'km', () => D.runs.map(r => [r.t, r.km])],
   hang: ['Thời gian treo xà', 'giây', () => D.sessions.filter(s => s.type === 'hang').map(s => [s.t, s.secs])],
@@ -194,7 +205,7 @@ function barsHTML(data, unit) {
 function todayReps() { const k = dkey(Date.now()); return D.sessions.filter(s => dkey(s.t) === k && s.type !== 'hang').reduce((a, s) => a + s.reps, 0); }
 function streak() { const days = new Set([...D.sessions, ...D.gym, ...D.runs, ...D.home.log].map(x => dkey(x.t))); let n = 0, d = new Date(); if (!days.has(dkey(d))) d.setDate(d.getDate() - 1); while (days.has(dkey(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
 function weekCount(arr, f = () => 1) { const s = startOf(Date.now(), 'week').getTime(); return arr.filter(x => x.t >= s).reduce((a, x) => a + f(x), 0); }
-function vSum() { return hist.open ? vHist() : todayCard() + summaryCard() + vSum0(); }
+function vSum() { return hist.open ? (hist.bin ? vBin() : vHist()) : todayCard() + summaryCard() + vSum0(); }
 function vSum0() {
   const p = sub.sum, m = sub.sumM, data = series(p, m), [mn, unit] = MET[m], tot = data.reduce((a, d) => a + d.v, 0);
   const tr = todayReps(), g = D.goals, gw = weekCount(D.gym), kw = weekCount(D.runs, r => r.km);
@@ -205,7 +216,7 @@ function vSum0() {
   <div class="chips" role="group" aria-label="Kỳ">${Object.entries(PER).map(([k, [n]]) => `<button class="chip" data-v="${k}" aria-pressed="${k === p}">${n}</button>`).join('')}</div>
   <div class="card">${barsHTML(data, unit)}</div>
   <div class="chips" role="group" aria-label="Chỉ số" id="metc">${Object.entries(MET).map(([k, [n]]) => `<button class="chip" data-v="${k}" aria-pressed="${k === m}">${n}</button>`).join('')}</div>
-  <h2>Gần đây</h2><div class="hl-list">${recent()}</div><button class="btn wide" data-hist="all" style="margin-top:8px">Xem tất cả và xoá lịch sử</button>`;
+  <h2>Gần đây</h2><div class="hl-list">${recent()}</div><button class="btn wide" data-hist="all" style="margin-top:8px">Xem tất cả và xoá lịch sử</button>${binBtn()}`;
 }
 function recent() { return histList(histItems().slice(0, 8)) || '<p class="mut">Chưa có buổi tập nào. Bắt đầu ở tab Đếm AI, Gym hoặc Chạy bộ.</p>'; }
 function bSum() { bindHist(); if (hist.open) return; bToday(); bSummary(); bindChips('.chips:not(#metc) .chip', v => { sub.sum = v; render(); }); bindChips('#metc .chip', v => { sub.sumM = v; render(); }); }
@@ -339,26 +350,26 @@ const A73 = /CPH2095|CPH2099|CPH2161/i; // OPPO A73 bản 4G (Snapdragon 662) v�
 const lightMode = () => { const m = D?.settings.perf || 'auto'; return m === 'light' || (m === 'auto' && (aiMs() ? aiMs() > 45 : A73.test(DEV?.model || ''))); };
 
 // ---------- Đếm AI ----------
-const cam = { on: false, mode: 'dist', type: 'pushup', counter: null, stream: null, raf: 0, t0: 0, src: 'cam', lastSay: 0 };
+const cam = { on: false, mode: 'dist', type: 'pushup', counter: null, stream: null, raf: 0, t0: 0, src: 'cam', lastSay: 0, tok: 0 };
 function vAI() {
   const e = EXERCISES[cam.type];
   const simple = cam.type === 'pushup' && cam.mode !== 'ai';
-  const modes = cam.type === 'pushup' ? `<div class="chips" id="modc" role="group" aria-label="Cách đếm" style="margin-top:8px">${[['dist', 'Khoảng cách (mặc định)'], ['touch', 'Chạm cằm vào màn hình'], ['ai', 'AI phân tích kỹ thuật']].map(([k, n]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.mode}">${n}</button>`).join('')}</div>` : '';
+  const modes = cam.type === 'pushup' ? `<div class="chips" id="modc" role="group" aria-label="Cách đếm" style="margin-top:8px">${[['dist', 'Khoảng cách tới mặt'], ['touch', 'Chạm cằm vào màn hình'], ['ai', 'AI chấm kỹ thuật']].map(([k, n]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.mode}">${n}</button>`).join('')}</div>` : '';
   if (simple) return `<h1>Đếm chống đẩy</h1>${exChips()}${modes}${vSimple()}${aiHistory()}`;
   return `<h1>${cam.type === 'pushup' ? 'Chống đẩy — AI phân tích kỹ thuật' : 'Đếm rep bằng AI'}</h1>
-  ${exChips()}${modes}  <div class="stage" id="stage"><video id="vid" playsinline muted></video><canvas id="cv"></canvas>
-   <div class="hud"><div class="t"><span id="hs">Điểm —</span><span id="hb"></span></div><div class="n" id="hn">0</div><div class="m" id="hm"></div><div class="sm" id="hd" style="padding:0 12px 8px;opacity:.85;text-align:center"></div></div>
+  ${exChips()}${modes}<div class="stage" id="stage"><video id="vid" playsinline muted></video><canvas id="cv"></canvas>
+   <div class="hud"><div class="t"><span id="hs"></span><span id="hb"></span></div><div class="n" id="hn"></div><div class="m" id="hm"></div><div class="sm" id="hd" style="padding:0 12px 8px;opacity:.85;text-align:center"></div></div>
    <div class="ph" id="ph"><div><p style="font-weight:600;color:#fff">${h(e.n)}</p><p class="sm">${h(e.tip)}</p></div></div></div>
-  <div class="row"><button class="btn pri grow" id="go">Bắt đầu bằng camera trước</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>
+  <div class="row"><button class="btn pri grow" id="go">Bắt đầu bằng camera trước</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>${voiceChips(cam.type === 'hang' ? 'saySec' : 'sayRep')}
   <label class="btn wide" style="display:grid;place-items:center;margin-top:8px">Phân tích video đã quay<input type="file" id="vf" accept="video/*" hidden></label>
   <p class="sm mut" id="st">Hình ảnh được xử lý ngay trên điện thoại, không gửi đi và không lưu lại.</p>
   ${inFrame ? '<p class="note">Khi mở trong khung xem trước của Claude, trình duyệt chặn camera, GPS và vân tay. Dùng nút "Phân tích video đã quay", hoặc mở bản cài đặt riêng để dùng camera trực tiếp.</p>' : ''}
   <h2>Cách chấm điểm</h2>
-  <div class="card sm"><p>Mỗi rep bắt đầu 100 điểm. Rep <b>chưa đủ sâu</b> không được tính (khuỷu tay phải gập ≤ 95° với chống đẩy, gối ≤ 100° với squat). Trừ điểm: <b>võng lưng</b> −25, mông quá cao −15, quá nhanh −10, gối chụm vào (knee valgus) −20, đổ người quá nhiều −15, đu người lấy đà (kipping) −15.</p>
+  <div class="card sm"><p>Mỗi rep bắt đầu 100 điểm. Rep <b>chưa đủ sâu</b> không được tính (khuỷu tay phải gập ≤ 95° với chống đẩy, cằm qua xà với hít xà). Trừ điểm: <b>võng lưng</b> −25, mông quá cao −15, quá nhanh −10, đu người lấy đà (kipping) −15.</p>
   <p class="mut">Góc khớp được tính trên toạ độ 3D (world landmarks) của mô hình MediaPipe Pose Landmarker, nên đặt máy chéo 30–45° cho kết quả ổn định hơn nhìn thẳng.</p></div>
   ${aiHistory()}`;
 }
-function exChips() { return `<div class="chips" id="exc" role="group" aria-label="Bài tập">${Object.entries(EXERCISES).map(([k, x]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.type}">${h(x.n)}</button>`).join('')}</div>`; }
+function exChips() { return `<div class="chips" id="exc" role="group" aria-label="Bài tập">${Object.entries(EXERCISES).filter(([, x]) => !x.old).map(([k, x]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.type}">${h(x.n)}</button>`).join('')}</div>`; }
 function aiHistory() { return `<h2>Lịch sử</h2><p class="sm mut">Mỗi loại bài một màu nền. 🏆 = lần tốt nhất từ trước tới nay của bài đó (nhiều rep nhất, hoặc treo lâu nhất).</p>${histBlock(histItems(['sessions']).slice(0, 10), 'all')}`; }
 // Lần tốt nhất của mỗi bài đếm rep: giá trị = set tốt nhất (buổi tại nhà) hoặc số rep cả lượt; treo xà = số giây. Hoà thì giữ lần đạt đầu tiên.
 const sessVal = s => s.type === 'hang' ? (s.secs || 0) : (s.best || s.reps || 0);
@@ -368,34 +379,80 @@ const setScore = st => { const w = +st.w || 0, r = +st.r || 0; return !r ? 0 : w
 const setTxt = st => (+st.w ? `${num(st.w, 1)} kg × ${st.r}` : `${st.r} rep`);
 function bestSetOf(e) { let b = null; e.sets.filter(st => st.d).forEach(st => { if (setScore(st) > (b ? setScore(b) : 0)) b = st; }); return b; }
 function gymBestAll(exclude) { const o = {}; D.gym.forEach(g => { if (g === exclude) return; g.ex.forEach(e => { const b = bestSetOf(e); if (b && setScore(b) > (o[e.id]?.sc || 0)) o[e.id] = { sc: setScore(b), st: b, t: g.t }; }); }); return o; }
+const distSrc = () => { const s = D.settings.distSrc; return s === 'cam' || (N && (s === 'light' || s === 'prox')) ? s : 'face'; };
 function vSimple() {
-  const dist = cam.mode === 'dist';
-  return `<div class="card sm" style="margin-top:10px"><b>Cách đặt máy:</b> ${dist ? 'đặt điện thoại <b>nằm ngửa dưới sàn, ngay dưới mặt</b> (chỗ mũi sẽ chạm xuống), màn hình hướng lên, <b>mép trên</b> (loa thoại, camera, cảm biến) quay về phía ngực. Khi hạ người, đầu và ngực che máy, máy đo độ tối để đếm. ' + (isNative ? 'Trong app, mặc định dùng <b>cảm biến ánh sáng</b> cạnh loa thoại (đo liên tục). ' : '') + 'Đường trắng trên biểu đồ phải vượt qua 2 vạch đứt mỗi rep; nếu không vượt, tăng Độ nhạy trong Cài đặt. Cần phòng có đèn; không lưu hình.' : 'đặt điện thoại nằm ngửa dưới sàn, ngay dưới cằm. Mỗi lần hạ người, chạm nhẹ <b>cằm hoặc mũi</b> vào màn hình là được tính 1 rep — chắc chắn đủ sâu.'}</div>
-  <div class="stage" id="stage" style="aspect-ratio:auto;height:52vh;background:#0c0d0d"><video id="vid" playsinline muted style="display:none"></video>
-   <div class="hud" style="grid-template-rows:auto 1fr auto"><div class="t"><span id="hs">${dist ? 'Khoảng cách' : 'Chạm để đếm'}</span><span id="hb"></span></div><div class="n" id="hn">0</div>
-   <div style="padding:0 16px 16px">${dist ? '<canvas id="spark" style="width:100%;height:60px;display:block;margin-bottom:6px" aria-hidden="true"></canvas><div class="meter" style="height:16px;background:#fff3"><i id="hmeter" style="width:0%;background:#fff"></i></div>' : ''}<div class="m" id="hm" style="padding:8px 0 0"></div></div></div>
+  const dist = cam.mode === 'dist', src = distSrc(), face = dist && src === 'face';
+  const how = !dist ? 'đặt điện thoại nằm ngửa dưới sàn, ngay dưới cằm. Mỗi lần hạ người, chạm nhẹ <b>cằm hoặc mũi</b> vào màn hình là được tính 1 rep, chắc chắn đủ sâu.'
+    : face ? 'đặt điện thoại dưới sàn, <b>trước mặt</b>, màn hình hướng về mặt: nằm ngửa ngay dưới mặt, hoặc dựng nghiêng cách tay chống khoảng 20–40 cm. Khi tay duỗi thẳng, camera trước phải <b>thấy cả khuôn mặt</b>. Giữ yên khoảng 1 giây cho tới khi có tiếng báo rồi mới tập: <b>mặt đi xuống, dừng, đi lên = 1 rep</b>.'
+    : 'đặt điện thoại <b>nằm ngửa dưới sàn, ngay dưới mặt</b>, màn hình hướng lên, <b>mép trên</b> (loa thoại, camera, cảm biến) quay về phía ngực. Khi hạ người, đầu và ngực che máy, máy đo độ tối hoặc độ gần để đếm. Cần phòng có đèn.';
+  return `<div class="card sm" style="margin-top:10px"><b>Cách đặt máy:</b> ${how}</div>
+  <div class="stage" id="stage" style="aspect-ratio:auto;height:52vh;background:#0c0d0d"><video id="vid" class="mir" playsinline muted style="object-fit:cover;opacity:${face ? '.55' : '0'}"></video>
+   <div class="hud" style="grid-template-rows:auto 1fr auto"><div class="t"><span id="hs">${face ? 'Khoảng cách tới mặt' : dist ? 'Khoảng cách' : 'Chạm để đếm'}</span><span id="hb"></span></div><div class="n" id="hn">0</div>
+   <div style="padding:0 16px 16px">${dist ? '<canvas id="spark" style="position:static;width:100%;height:60px;display:block;margin-bottom:6px" aria-hidden="true"></canvas><div class="meter" style="height:16px;background:#fff3"><i id="hmeter" style="width:0%;background:#fff"></i></div>' : ''}<div class="m" id="hm" style="padding:8px 0 0"></div></div></div>
    <button id="tz" aria-label="Chạm để đếm" style="position:absolute;inset:0;opacity:0;${dist ? 'display:none' : ''}"></button></div>
-  <div class="row"><button class="btn pri grow" id="go">Bắt đầu</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>
-  <p class="sm mut" id="st">${dist ? 'Lần hạ người đầu tiên dùng để tự hiệu chỉnh. Hạ thấp tới khi ngực gần sàn thì mới được tính.' : 'Màn hình sẽ luôn sáng trong khi tập.'}</p>
-  ${isNative ? '<p class="note">Bản app dùng cảm biến tiệm cận (proximity sensor). Nếu máy không có cảm biến, app tự chuyển sang đo độ che sáng bằng camera trước.</p>' : '<p class="note">Cảm biến tiệm cận thật (proximity sensor) của điện thoại không đọc được từ trình duyệt Chrome; hãy cài bản app Android (APK) để dùng. Bản web dùng camera trước để đo độ che sáng thay thế.</p>'}`;
+  <div class="row"><button class="btn pri grow" id="go">Bắt đầu</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>${voiceChips('sayRep')}
+  <p class="sm mut" id="st">${face ? 'Hình chỉ được xử lý trong máy để đo khuôn mặt to hay nhỏ, không lưu, không gửi đi.' : 'Màn hình sẽ luôn sáng trong khi tập.'}</p>
+  ${face ? '<p class="note">Đếm thiếu: vào Cài đặt tăng Độ nhạy lên 4–5. Đếm thừa: giảm xuống. Phòng tối quá thì camera không thấy mặt, hãy bật đèn.</p>' : ''}`;
 }
 let wl = null;
 async function wake(on) { if (N) { N.keepAwake({ on: !!on }).catch(() => {}); return; } try { if (on && 'wakeLock' in navigator) wl = await navigator.wakeLock.request('screen'); else if (!on && wl) { await wl.release(); wl = null; } } catch {} }
 function simpleCounter() { const S = { reps: 0, msg: '' }; return { state: S, result: () => ({ type: 'pushup', reps: S.reps, bad: 0, secs: 0, score: null, faults: {} }) }; }
 function simpleRep() { const S = cam.counter.state; S.reps++; const n = $('#hn'); if (n) { n.textContent = S.reps; n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop'); } beep(990, 90); buzz(40); say(repSay(S.reps)); }
 async function startSimple() {
-  cam.counter = simpleCounter(); cam.t0 = Date.now(); cam.src = cam.mode; $('#go').disabled = true; $('#stop').disabled = false; wake(true);
-  if (cam.mode === 'touch') { cam.on = true; let last = 0; $('#tz').onpointerdown = e => { e.preventDefault(); const t = Date.now(); if (t - last < 450) return; last = t; simpleRep(); }; $('#hm').textContent = 'Chạm cằm vào màn hình mỗi lần xuống'; say(cheer('start')); return; }
-  const src = cam.mode !== 'dist' ? 'cam' : (D.settings.distSrc === 'auto' ? (N ? 'light' : 'cam') : D.settings.distSrc);
-  if (N && src === 'prox' && await startProximity()) return;
-  if (N && src === 'light' && await startLight()) return;
-  return startDistCam();
+  const tok = cam.tok; $('#stage').scrollIntoView({ block: 'start' }); cam.counter = simpleCounter(); cam.t0 = Date.now(); cam.src = cam.mode; $('#go').disabled = true; wake(true);
+  if (cam.mode === 'touch') { cam.on = true; $('#stop').disabled = false; let last = 0; $('#tz').onpointerdown = e => { e.preventDefault(); const t = Date.now(); if (t - last < 450) return; last = t; simpleRep(); }; $('#hm').textContent = 'Chạm cằm vào màn hình mỗi lần xuống'; say(cheer('start')); return; }
+  const src = distSrc();
+  if (src === 'face') { if (await startFace(tok)) return; }
+  else if (src === 'prox' && await startProximity()) { $('#stop').disabled = false; return; }
+  else if (src === 'light' && await startLight()) { $('#stop').disabled = false; return; }
+  if (tok === cam.tok) return startDistCam();
+}
+// Mở camera trước. Máy nào từ chối kích thước yêu cầu thì thử lại với yêu cầu đơn giản hơn.
+async function openCam(w, h2, fps) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('Trình duyệt không hỗ trợ camera');
+  let err; for (const video of [{ facingMode: 'user', width: { ideal: w }, height: { ideal: h2 }, frameRate: { ideal: fps, max: 30 } }, { facingMode: 'user' }, true]) {
+    try { return await navigator.mediaDevices.getUserMedia({ video, audio: false }); } catch (e) { err = e; if (e.name === 'NotAllowedError' || e.name === 'NotFoundError') break; } }
+  throw err;
+}
+const camErr = e => e.name === 'NotAllowedError' ? (inFrame ? 'Khung xem trước chặn camera.' : 'App chưa được phép dùng camera. Mở cài đặt của điện thoại, vào mục quyền của SKHOE và cho phép Máy ảnh.') : e.name === 'NotReadableError' ? 'Camera đang bị ứng dụng khác dùng. Đóng ứng dụng đó rồi thử lại.' : `Không mở được camera (${e.name}: ${e.message}).`;
+function camFail(e) { const st = $('#st'), go = $('#go'), sp = $('#stop'); if (st) st.textContent = camErr(e); toast('Không mở được camera'); if (go) go.disabled = false; if (sp) sp.disabled = true; wake(false); }
+// Đo khoảng cách bằng khuôn mặt. Trả về false nếu máy không chạy được bộ nhận diện (khi đó dùng cách đo độ che sáng).
+async function startFace(tok) {
+  const v = $('#vid'), m = $('#hm'), stt = $('#st'); m.textContent = 'Đang mở camera…'; let stream;
+  try { stream = await openCam(320, 240, 30); } catch (e) { if (tok === cam.tok) { m.textContent = ''; camFail(e); } return true; }
+  const dead = () => { if (tok === cam.tok) return false; stream.getTracks().forEach(t => t.stop()); return true; }; // người dùng đã rời màn hình trong lúc chờ
+  if (dead()) return true;
+  cam.stream = stream; v.srcObject = stream; P.resetPose();
+  try { await v.play(); m.textContent = 'Đang nạp bộ nhận diện khuôn mặt…'; await F.loadFace(); }
+  catch (e) { if (dead()) return true; stream.getTracks().forEach(t => t.stop()); cam.stream = null; m.textContent = ''; v.style.opacity = 0; toast('Không nạp được bộ nhận diện khuôn mặt, chuyển sang đo độ che sáng'); console.warn(e); return false; }
+  if (dead()) return true;
+  const fc = F.faceCounter(D.settings.sens), cv = document.createElement('canvas'); cv.width = 32; cv.height = 24; const cx = cv.getContext('2d', { willReadFrequently: true });
+  cam.on = true; cam.t0 = Date.now(); $('#stop').disabled = false; m.textContent = 'Vào tư thế, tay duỗi thẳng, nhìn vào máy';
+  stream.getVideoTracks()[0].onended = () => { if (cam.on) m.textContent = 'Camera bị ngắt. Bấm Dừng và lưu rồi bắt đầu lại'; };
+  let vt = -1, lastTs = 0, next = 0, bad = 0, noFace = Date.now(), told = false, started = false, drawT = 0, fr = 0, fpsT = 0, fps = 0;
+  const loop = () => {
+    if (!cam.on) return; cam.raf = requestAnimationFrame(loop);
+    const t0 = performance.now(); if (v.readyState < 2 || !v.videoWidth || v.currentTime === vt || t0 < next) return; vt = v.currentTime;
+    cx.drawImage(v, 0, 0, 32, 24); const px = cx.getImageData(0, 0, 32, 24).data; let lum = 0; for (let i = 0; i < px.length; i += 4) lum += px[i] * .299 + px[i + 1] * .587 + px[i + 2] * .114; lum /= 768;
+    const now = Date.now(), lostLong = now - fc.S.seen > 2500; let f = null; lastTs = Math.max(lastTs + 1, t0);
+    try { f = F.detectFace(v, lastTs, fc.S.phase === 'wait' || lostLong); bad = 0; } catch (e) { if (++bad === 15) { cam.on = false; cancelAnimationFrame(cam.raf); stream.getTracks().forEach(t => t.stop()); cam.stream = null; F.resetFace(); v.style.opacity = 0; toast('Bộ nhận diện khuôn mặt bị lỗi, chuyển sang đo độ che sáng'); startDistCam(); } return; }
+    next = t0 + Math.max(28, (performance.now() - t0) * 1.25); // chừa thời gian cho giao diện trên máy yếu
+    const r = fc.push(f?.size, lum, now); if (f) noFace = now;
+    fr++; if (!fpsT) fpsT = t0; if (t0 - fpsT > 1000) { fps = Math.round(fr * 1000 / (t0 - fpsT)); fr = 0; fpsT = t0; }
+    if (r.ready) { beep(1320, 160); if (!started) { started = true; say(cheer('start')); } m.textContent = 'Sẵn sàng. Hạ người xuống'; }
+    if (r.down) m.textContent = 'Lên!'; if (r.rep) { simpleRep(); m.textContent = 'Xuống'; }
+    if (r.phase === 'wait') { m.textContent = f ? 'Thấy mặt rồi, giữ yên 1 giây…' : now - noFace > 3000 ? 'Chưa thấy mặt: chỉnh máy để camera trước nhìn thẳng vào mặt, bật thêm đèn' : 'Đang tìm khuôn mặt…';
+      if (!told && now - noFace > 8000) { told = true; say('Chưa thấy mặt'); } } else told = false;
+    const bar = $('#hmeter'); if (bar) bar.style.width = Math.round(r.near * 100) + '%';
+    if (t0 - drawT > 66) { drawT = t0; const hs = $('#hs'), hb = $('#hb'); if (hs) hs.textContent = f ? `Mặt cách máy khoảng ${F.estCm(f.size)} cm` : r.phase === 'down' ? 'Mặt sát máy' : 'Chưa thấy mặt';
+      if (hb) hb.textContent = D.settings.diag !== false ? `${fps} hình/giây` : ''; drawSpark(fc.S); }
+  };
+  if (stt) stt.textContent = 'Đang đếm. Tập xong bấm Dừng và lưu.'; loop(); return true;
 }
 async function startDistCam() {
-  if (!navigator.mediaDevices?.getUserMedia) return toast('Trình duyệt không hỗ trợ camera');
-  try { cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 }, frameRate: { ideal: 30, max: 30 } }, audio: false }); }
-  catch (e) { $('#st').textContent = 'Không mở được camera (' + e.name + ').' + (inFrame ? ' Khung xem trước chặn camera, hãy dùng chế độ Chạm cằm.' : ' Hãy cho phép quyền camera.'); $('#go').disabled = false; $('#stop').disabled = true; wake(false); return; }
-  const v = $('#vid'); v.srcObject = cam.stream; await v.play();
+  const tok = cam.tok; let stream; try { stream = await openCam(160, 120, 30); } catch (e) { if (tok === cam.tok) camFail(e); return; }
+  if (tok !== cam.tok) return stream.getTracks().forEach(t => t.stop());
+  cam.stream = stream; const v = $('#vid'); v.srcObject = stream; await v.play(); if (tok !== cam.tok) return; $('#stop').disabled = false;
   // thử khoá phơi sáng để độ tối phản ánh đúng khoảng cách (nếu máy cho phép)
   try { const tr = cam.stream.getVideoTracks()[0], c = tr.getCapabilities ? tr.getCapabilities() : {}; if (c.exposureMode && c.exposureMode.includes('manual')) await tr.applyConstraints({ advanced: [{ exposureMode: 'manual' }] }); } catch {}
   const cv = document.createElement('canvas'); cv.width = 32; cv.height = 24; const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -445,7 +502,7 @@ function drawSpark(st) {
   const c = $('#spark'); if (!c) return; const W = c.width = c.clientWidth * 2, H = c.height = 120, g = c.getContext('2d'); g.clearRect(0, 0, W, H);
   const y = v => H - 6 - v * (H - 12);
   g.strokeStyle = '#ffffff55'; g.lineWidth = 2; g.setLineDash([8, 6]);
-  for (const f of [1 - st.downF, 1 - st.upF]) { g.beginPath(); g.moveTo(0, y(f)); g.lineTo(W, y(f)); g.stroke(); }
+  if (st.downF) for (const f of [1 - st.downF, 1 - st.upF]) { g.beginPath(); g.moveTo(0, y(f)); g.lineTo(W, y(f)); g.stroke(); }
   g.setLineDash([]); g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath();
   st.hist.forEach((v, i) => { const X = i / 149 * W; i ? g.lineTo(X, y(v)) : g.moveTo(X, y(v)); }); g.stroke();
 }
@@ -484,7 +541,8 @@ async function startProximity() {
   return true;
 }
 function bAI() {
-  bindHist();
+  bindHist(); bindVoiceChips();
+  if (cam.type === 'pushup' && cam.mode === 'dist' && distSrc() === 'face' && !cam.on) setTimeout(() => { if (tab === 'ai' && !cam.on) F.loadFace().catch(() => {}); }, 400); // nạp sẵn để bấm Bắt đầu là chạy ngay
   bindChips('#exc .chip', v => { if (cam.on) return toast('Dừng bài hiện tại trước'); cam.type = v; render(); });
   bindChips('#modc .chip', v => { if (cam.on) return toast('Dừng bài hiện tại trước'); cam.mode = v; render(); });
   if (cam.type === 'pushup' && cam.mode !== 'ai') { $('#go').onclick = () => startSimple(); $('#stop').onclick = () => finishCam(true); return; }
@@ -495,14 +553,13 @@ function bAI() {
 async function prep() {
   $('#go').disabled = true; $('#st').textContent = 'Đang nạp…';
   try { await loadPose(s => { const el = $('#st'); if (el) el.textContent = s; }, D.settings.delegate || 'CPU'); return true; }
-  catch (e) { $('#st').textContent = 'Không nạp được bộ nhận diện: ' + e.message; $('#go').disabled = false; return false; }
+  catch (e) { const st = $('#st'), go = $('#go'); if (st) st.textContent = 'Không nạp được bộ nhận diện: ' + e.message; if (go) go.disabled = false; return false; }
 }
 async function startCam() {
-  if (!navigator.mediaDevices?.getUserMedia) return toast('Trình duyệt không hỗ trợ camera');
-  await devInfo(); if (!(await prep())) return; const lite = lightMode();
-  try { cam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: lite ? 480 : 640 }, height: { ideal: lite ? 360 : 480 }, frameRate: { ideal: lite ? 24 : 30, max: 30 } }, audio: false }); }
-  catch (e) { $('#st').textContent = 'Không mở được camera (' + e.name + '). ' + (inFrame ? 'Khung xem trước chặn camera.' : 'Hãy cho phép quyền camera.'); $('#go').disabled = false; return; }
-  const v = $('#vid'); v.srcObject = cam.stream; v.classList.add('mir'); $('#cv').classList.add('mir'); await v.play();
+  const tok = cam.tok; $('#stage').scrollIntoView({ block: 'start' }); F.resetFace(); await devInfo(); if (!(await prep()) || tok !== cam.tok) return; const lite = lightMode(); let stream;
+  try { stream = await openCam(lite ? 480 : 640, lite ? 360 : 480, lite ? 24 : 30); } catch (e) { if (tok === cam.tok) camFail(e); return; }
+  if (tok !== cam.tok) return stream.getTracks().forEach(t => t.stop());
+  cam.stream = stream; const v = $('#vid'); v.srcObject = stream; v.classList.add('mir'); $('#cv').classList.add('mir'); await v.play(); if (tok !== cam.tok) return;
   cam.src = 'cam'; wake(true); begin(v);
 }
 async function startVideo(file) {
@@ -515,7 +572,7 @@ function begin(v) {
   $('#stop').disabled = false; $('#st').textContent = cam.src === 'cam' ? 'Đang đếm. Vào tư thế bắt đầu.' : 'Đang phân tích video…';
   say(cheer('start')); const cv = $('#cv'), ctx = cv.getContext('2d');
   // Chỉ xử lý khi camera có hình mới, và chừa ~20% thời gian cho giao diện để nút bấm, giọng đọc không bị khựng trên máy yếu.
-  const minGap = lightMode() ? 60 : 33; let vt = -1, next = 0, sum = 0, cnt = 0;
+  const minGap = lightMode() ? 60 : 33; let vt = -1, next = 0, sum = 0, cnt = 0, fail = 0;
   const loop = () => {
     if (!cam.on) return;
     cam.raf = requestAnimationFrame(loop);
@@ -523,12 +580,12 @@ function begin(v) {
     vt = v.currentTime;
     if (cv.width !== v.videoWidth || cv.height !== v.videoHeight) { cv.width = v.videoWidth; cv.height = v.videoHeight; }
     let ts = cam.src === 'cam' ? t0 : v.currentTime * 1000; if (ts <= cam.lastTs) ts = cam.lastTs + 1; cam.lastTs = ts;
-    let r = null; try { r = detect(v, ts); } catch {}
+    let r = null; try { r = detect(v, ts); fail = 0; } catch (e) { if (++fail === 10) { finishCam(true); const st = $('#st'); if (st) st.textContent = 'Bộ nhận diện bị lỗi trên máy này: ' + e.message + '. Hãy chụp màn hình dòng này gửi lại.'; return; } }
     const ms = performance.now() - t0; next = t0 + Math.max(minGap - 4, ms * 1.25);
     // bỏ 5 hình đầu (máy còn khởi động), rồi nhớ tốc độ trung bình của máy để lần sau tự chọn chế độ
     if (r && ++cnt > 5) { sum += ms; if (cnt % 30 === 0) setAiMs(sum / (cnt - 5)); }
     draw(ctx, r?.lm, cv.width, cv.height, false, '#e8361e');
-    const ev = r ? cam.counter.step(r.lm, r.w, cam.src === 'cam' ? Date.now() : ts) : null;
+    const ev = r || cam.type === 'hang' ? cam.counter.step(r?.lm, r?.w, cam.src === 'cam' ? Date.now() : ts) : null;
     cam.fr++; if (!cam.fpsT) cam.fpsT = t0; if (t0 - cam.fpsT > 1000) { cam.fps = Math.round(cam.fr * 1000 / (t0 - cam.fpsT)); cam.fr = 0; cam.fpsT = t0; }
     if (!r && cam.type !== 'hang') cam.counter.state.msg = 'Chưa thấy người — chỉnh lại vị trí điện thoại';
     hud(ev);
@@ -537,24 +594,24 @@ function begin(v) {
 }
 function hud(ev) {
   const S = cam.counter.state, n = $('#hn'), m = $('#hm'); if (!n) return;
-  if (cam.type === 'hang') { const s = Math.floor(S.hangMs / 1000); n.textContent = fmtDur(s); if (s && s % 10 === 0 && s !== cam.lastSay) { cam.lastSay = s; say(s + ' giây'); } }
+  if (cam.type === 'hang') { const s = Math.floor(S.hangMs / 1000); n.textContent = fmtDur(s); if (s && s % 10 === 0 && s !== cam.lastSay) { cam.lastSay = s; if (secOn()) say(s + ' giây'); } }
   else n.textContent = S.reps;
   if (ev && 'rep' in ev) {
     n.classList.remove('pop'); void n.offsetWidth; n.classList.add('pop');
-    if (ev.rep) { beep(990, 90); say(ev.msgs.length ? `${ev.n}. ${ev.msgs[0]}` : repSay(ev.n)); }
+    if (ev.rep) { beep(990, 90); say(ev.msgs.length ? `${repOn() ? ev.n + '. ' : ''}${ev.msgs[0]}` : repSay(ev.n)); }
     else { beep(300, 220); buzz(120); say(ev.msgs[0] || 'Không tính'); }
     const sc = S.scores.length ? Math.round(S.scores.reduce((a, b) => a + b, 0) / S.scores.length) : 0;
     $('#hs').textContent = 'Điểm ' + sc; $('#hb').textContent = S.bad ? `Lỗi: ${S.bad}` : '';
   }
   const hd = $('#hd'); if (hd) hd.textContent = D.settings.diag !== false ? `${cam.fps || 0} hình/giây · ${P.delegateUsed} · rõ ${Math.round(P.lastConf * 100)}%${S.dbg ? ' · ' + S.dbg : ''}` : '';
-  m.textContent = S.msg || ''; m.className = 'm' + (S.msg && S.msg !== 'Tốt' && S.msg !== 'Đang treo' ? ' bad' : '');
+  m.textContent = S.msg || ''; m.className = 'm' + (S.msg && S.msg !== 'Tốt' && S.msg !== 'Đang treo' && !S.msg.startsWith('Sẵn sàng') ? ' bad' : '');
 }
-function stopCam() { if (cam.prox) { cam.prox.remove().catch(() => {}); cam.prox = null; N.stopProximity().catch(() => {}); N.stopLight().catch(() => {}); cam.light = false; } if (cam.on) wake(false); cam.on = false; cancelAnimationFrame(cam.raf); if (cam.stream) { cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null; } }
+function stopCam() { cam.tok++; if (cam.prox) { cam.prox.remove().catch(() => {}); cam.prox = null; N.stopProximity().catch(() => {}); N.stopLight().catch(() => {}); cam.light = false; } if (cam.on) wake(false); cam.on = false; cancelAnimationFrame(cam.raf); if (cam.stream) { cam.stream.getTracks().forEach(t => t.stop()); cam.stream = null; } }
 function finishCam(keep) {
   if (!cam.on) return; stopCam(); const v = $('#vid'); if (v) { v.pause(); if (v.src && v.src.startsWith('blob:')) URL.revokeObjectURL(v.src); }
   const r = cam.counter.result();
   if (keep && (r.reps || r.bad || r.secs)) { D.sessions.push({ id: uid(), t: Date.now(), dur: Math.round((Date.now() - cam.t0) / 1000), src: cam.src, ...r }); save();
-    say((cam.type === 'hang' ? `Xong. Treo ${r.secs} giây` : `Xong. ${r.reps} rep` + (r.score != null ? `. Điểm ${r.score}` : '')) + '. ' + cheer('end')); toast('Đã lưu'); }
+    say((cam.type === 'hang' ? 'Xong' + (secOn() ? `. Treo ${r.secs} giây` : '') : 'Xong' + (repOn() ? `. ${r.reps} rep` + (r.score != null ? `. Điểm ${r.score}` : '') : '')) + '. ' + cheer('end')); toast('Đã lưu'); }
   render();
 }
 
@@ -564,7 +621,7 @@ const HT = { pushup: ['Chống đẩy', '#e8361e'], squat: ['Squat', '#2f6fed'],
 const MG = [[/^(Chân|Đùi|Mông|Bắp chân|Cổ chân|Cơ gan bàn chân|Vòm)/i, 'Chân, mông', '#2f6fed'], [/^Ngực/i, 'Ngực', '#e8361e'], [/^(Lưng|Xô)/i, 'Lưng, xô', '#1f9d57'], [/^(Vai|Cầu vai|Chóp xoay|Cơ quanh bả vai|Cơ răng)/i, 'Vai', '#e0a100'], [/^(Tay|Cẳng tay)/i, 'Tay', '#e0408a'], [/^(Bụng|Core|Lườn)/i, 'Bụng, core', '#12a5b8'], [/./, 'Khác', '#7d8590']];
 const mgOf = id => { const m = EX.find(x => x[0] === id)?.[3] || '-'; return MG.find(g => g[0].test(m)); };
 function mgLegend() { const s = new Set(D.gym.slice(-8).flatMap(g => g.ex.map(e => mgOf(e.id)))); return s.size ? `<div class="leg">${MG.filter(g => s.has(g)).map(g => `<span><i class="dot" style="--c:${g[2]}"></i>${g[1]}</span>`).join('')}</div>` : ''; }
-const hist = { open: false, f: '', sel: null, n: 40 };
+const hist = { open: false, bin: false, f: '', sel: null, n: 40 };
 const hKey = x => x.id || 't' + x.t;
 const SRC = { sessions: () => D.sessions, gym: () => D.gym, runs: () => D.runs, home: () => D.home.log };
 // Buổi tại nhà tự ghi thêm rep vào phần đếm; tìm buổi gốc của dòng đó (bản cũ chưa có hid thì so thời điểm lưu)
@@ -595,7 +652,7 @@ const histShown = () => histItems().filter(i => !hist.f || i.ty === hist.f);
 function vHist() {
   const all = histItems(), cnt = {}; all.forEach(i => cnt[i.ty] = (cnt[i.ty] || 0) + 1); if (hist.f && !cnt[hist.f]) hist.f = '';
   const its = histShown(), S = hist.sel;
-  return `<h1>Lịch sử tập</h1><button class="btn" id="hback">← Quay lại</button>
+  return `<h1>Lịch sử tập</h1><button class="btn" id="hback">← Quay lại</button>${binBtn()}
    <div class="chips" id="hf" role="group" aria-label="Lọc theo loại bài" style="margin:10px 0"><button class="chip" data-v="" aria-pressed="${!hist.f}">Tất cả ${all.length}</button>${Object.entries(HT).filter(([k]) => cnt[k]).map(([k, [n, c]]) => `<button class="chip" data-v="${k}" aria-pressed="${hist.f === k}"><i class="dot" style="--c:${c}"></i>${n} ${cnt[k]}</button>`).join('')}</div>
    ${its.length ? `<div class="row" style="margin-bottom:10px">${S ? '<button class="btn grow" id="hall">Chọn hết</button><button class="btn grow" id="hcancel">Thôi</button>' : '<button class="btn grow" id="hpick">Chọn nhiều mục để xoá</button>'}</div>` : ''}
    <div class="hl-list">${histList(its.slice(0, hist.n)) || '<p class="mut">Chưa có buổi tập nào.</p>'}</div>
@@ -603,7 +660,9 @@ function vHist() {
    ${S ? `<div class="selbar"><button class="btn pri wide" id="hdels" ${S.size ? '' : 'disabled'}>Xoá ${S.size} mục đã chọn</button></div>` : ''}`;
 }
 function bindHist() {
-  app.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.open = true; hist.f = b.dataset.hist === 'all' ? '' : b.dataset.hist; hist.sel = null; hist.n = 40; tab = 'sum'; history.replaceState(null, '', '#sum'); render(); window.scrollTo(0, 0); });
+  app.querySelectorAll('[data-bin]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.open = hist.bin = true; hist.sel = null; hist.n = 40; tab = 'sum'; history.replaceState(null, '', '#sum'); render(); window.scrollTo(0, 0); });
+  if (hist.open && hist.bin && tab === 'sum') return bBin();
+  app.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.open = true; hist.bin = false; hist.f = b.dataset.hist === 'all' ? '' : b.dataset.hist; hist.sel = null; hist.n = 40; tab = 'sum'; history.replaceState(null, '', '#sum'); render(); window.scrollTo(0, 0); });
   app.querySelectorAll('[data-hdel]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); delHist([b.dataset.hdel]); });
   if (!hist.open || tab !== 'sum') return;
   const on = (q, f) => { const e = $(q); if (e) e.onclick = f; };
@@ -616,12 +675,10 @@ function bindHist() {
 }
 // Tính lại kỷ lục tạ của các bài trong những buổi gym vừa xoá, chỉ khi kỷ lục đang ghi nằm ở chính các buổi đó
 function rebuildPR(gone) {
-  const old = {};
   for (const id of new Set(gone.flatMap(g => g.ex.map(e => e.id)))) { const p = D.pr[id]; if (!p) continue;
     if (!gone.some(g => g.ex.some(e => e.id === id && e.sets.some(s => s.d && +s.w === p.w && +s.r === p.r)))) continue;
-    old[id] = p; delete D.pr[id];
+    delete D.pr[id];
     for (const g of [...D.gym, ...(D.cur ? [D.cur] : [])]) for (const e of g.ex) if (e.id === id) for (const s of e.sets) if (s.d && updatePR(id, s.w, s.r)) D.pr[id].t = s.at || g.t; }
-  return old;
 }
 function delHist(keys) {
   const K = new Set(keys), rm = { sessions: new Set(), gym: new Set(), runs: new Set(), home: new Set() };
@@ -631,15 +688,46 @@ function delHist(keys) {
   D.sessions.forEach(s => { const p = parentHome(s); if (p && rm.home.has(p)) rm.sessions.add(s); }); // rep của buổi tại nhà đi cùng buổi đó
   const n = keys.length; if (!n) return;
   const go = () => {
+    const kids = [...rm.sessions].filter(s => { const p = parentHome(s); return p && rm.home.has(p); }), ids = [];
+    const bin = (k, x, extra) => { const e = { id: uid(), dt: Date.now(), k, x, ...extra }; D.trash.push(e); ids.push(e.id); };
+    rm.home.forEach(x => bin('home', x, { kids: kids.filter(s => parentHome(s) === x) }));
+    rm.sessions.forEach(x => { if (!kids.includes(x)) bin('sessions', x); }); rm.gym.forEach(x => bin('gym', x)); rm.runs.forEach(x => bin('runs', x));
     D.sessions = D.sessions.filter(x => !rm.sessions.has(x)); D.gym = D.gym.filter(x => !rm.gym.has(x)); D.runs = D.runs.filter(x => !rm.runs.has(x)); D.home.log = D.home.log.filter(x => !rm.home.has(x));
-    const oldPR = rebuildPR([...rm.gym]); hist.sel = null; save(); render();
-    undoToast(`Đã xoá ${n} mục`, () => { const back = (a, r) => [...a, ...r].sort((x, y) => x.t - y.t);
-      D.sessions = back(D.sessions, rm.sessions); D.gym = back(D.gym, rm.gym); D.runs = back(D.runs, rm.runs); D.home.log = back(D.home.log, rm.home);
-      for (const [id, p] of Object.entries(oldPR)) if (!D.pr[id] || p.e >= D.pr[id].e) D.pr[id] = p; });
+    rebuildPR([...rm.gym]); hist.sel = null; save(); render();
+    undoToast(`Đã xoá ${n} mục`, () => restoreTrash(ids));
   };
-  if (n > 1) confirmDlg(`Xoá ${n} mục đã chọn? Biểu đồ, chuỗi ngày và kỷ lục sẽ tính lại theo phần còn lại.`, go);
+  if (n > 1) confirmDlg(`Xoá ${n} mục đã chọn? Biểu đồ, chuỗi ngày và kỷ lục sẽ tính lại. Có thể khôi phục trong mục Lịch sử đã xoá.`, go);
   else if (viaHome) confirmDlg('Dòng này thuộc một buổi tập tại nhà. Xoá cả buổi đó?', go);
   else go();
+}
+// ---------- Lịch sử đã xoá: giữ lại tới khi người dùng xoá hẳn, khôi phục được từng mục ----------
+const TSRC = { sessions: [() => D.sessions, a => D.sessions = a], gym: [() => D.gym, a => D.gym = a], runs: [() => D.runs, a => D.runs = a], home: [() => D.home.log, a => D.home.log = a], body: [() => D.body, a => D.body = a] };
+function restoreTrash(ids) {
+  const back = (k, xs) => { const [get, set] = TSRC[k], cur = get(), same = x => cur.some(y => x.id ? y.id === x.id : y.t === x.t); set([...cur, ...xs.filter(x => !same(x))].sort((a, b) => a.t - b.t)); };
+  const es = D.trash.filter(e => ids.includes(e.id));
+  for (const e of es) { back(e.k, [e.x]); if (e.kids?.length) back('sessions', e.kids);
+    if (e.k === 'gym') for (const g of e.x.ex) for (const s of g.sets) if (s.d && updatePR(g.id, s.w, s.r)) D.pr[g.id].t = s.at || e.x.t; }
+  D.trash = D.trash.filter(e => !ids.includes(e.id)); return es.length;
+}
+const binBtn = () => `<button class="btn wide" data-bin style="margin-top:8px">🗑 Lịch sử đã xoá (${D.trash.length})</button>`;
+function vBin() {
+  const B = histBody(), es = [...D.trash].sort((a, b) => b.dt - a.dt);
+  return `<h1>Lịch sử đã xoá</h1><button class="btn" id="hback">← Quay lại</button>
+   <p class="sm mut">Mục đã xoá không tính vào biểu đồ và kỷ lục, và được giữ ở đây tới khi bạn xoá hẳn. Bấm Khôi phục để đưa về đúng ngày cũ.</p>
+   ${es.length ? `<div class="row" style="margin-bottom:10px"><button class="btn pri grow" id="tAll">Khôi phục tất cả</button><button class="btn danger grow" id="tWipe">Xoá hẳn tất cả</button></div>` : ''}
+   <div class="hl-list">${es.slice(0, hist.n).map(e => { const ty = e.k === 'sessions' ? e.x.type : e.k === 'runs' ? 'run' : e.k, [n, c] = HT[ty] || ['Cân nặng', '#7d8590'];
+     const body = e.k === 'body' ? `<b>${num(e.x.w, 1)} kg</b>` : B[e.k](e.x)[1];
+     return `<div class="hr" style="--c:${c}"><div class="grow">${e.k === 'sessions' ? '' : `<span class="sm" style="font-weight:700">${n} · </span>`}${body}<div class="sm mut">Tập lúc ${h(fmtT(e.x.t))}<br>Xoá lúc ${h(fmtT(e.dt))}</div>
+      <div class="row" style="margin-top:8px"><button class="btn grow" data-tback="${h(e.id)}">↩ Khôi phục</button><button class="ib del" data-tdel="${h(e.id)}" aria-label="Xoá hẳn mục này">${ICON.bin}</button></div></div></div>`.replace('Tập lúc', e.k === 'body' ? 'Ghi lúc' : 'Tập lúc'); }).join('') || '<div class="card"><p class="mut">Chưa có mục nào bị xoá.</p></div>'}</div>
+   ${es.length > hist.n ? `<button class="btn wide" id="hmore" style="margin-top:8px">Xem thêm (${es.length - hist.n})</button>` : ''}`;
+}
+function bBin() {
+  const on = (q, f) => { const e = $(q); if (e) e.onclick = f; }, back = ids => { const n = restoreTrash(ids); save(); toast(`Đã khôi phục ${n} mục`); render(); };
+  on('#hback', () => { hist.bin = false; render(); window.scrollTo(0, 0); }); on('#hmore', () => { hist.n += 40; render(); });
+  on('#tAll', () => back(D.trash.map(e => e.id)));
+  on('#tWipe', () => confirmDlg(`Xoá hẳn ${D.trash.length} mục? Không thể khôi phục nữa.`, () => { D.trash = []; save(); render(); }));
+  app.querySelectorAll('[data-tback]').forEach(b => b.onclick = () => back([b.dataset.tback]));
+  app.querySelectorAll('[data-tdel]').forEach(b => b.onclick = () => confirmDlg('Xoá hẳn mục này? Không thể khôi phục nữa.', () => { D.trash = D.trash.filter(e => e.id !== b.dataset.tdel); save(); render(); }));
 }
 function undoToast(msg, undo) {
   document.querySelectorAll('.toast.undo').forEach(x => x.remove()); const pid = PID, t = document.createElement('div'); t.className = 'toast undo'; t.setAttribute('role', 'status');
@@ -1016,7 +1104,7 @@ function vBody() {
    <label class="f">Chiều cao (cm)<input id="g6" inputmode="numeric" value="${pr.height}"></label>
    <button class="btn pri" style="grid-column:1/-1">Lưu mục tiêu</button></form>
   <p class="sm mut">Giờ nhắc tập: vào <a href="#set">Cài đặt → Nhắc nhở</a>.</p>
-  <h2>Lịch sử</h2><div class="card scroll"><table><thead><tr><th>Ngày</th><th class="n">kg</th><th class="n">Mỡ %</th><th class="n">Eo</th><th></th></tr></thead><tbody>${D.body.slice(-12).reverse().map(b => `<tr><td>${h(new Date(b.t).toLocaleDateString('vi-VN'))}</td><td class="n">${num(b.w, 1)}</td><td class="n">${b.f ? num(b.f, 1) : '—'}</td><td class="n">${b.waist ? num(b.waist) : '—'}</td><td class="n"><button class="ib del" data-bdel="${b.t}" aria-label="Xoá lần cân này">${ICON.bin}</button></td></tr>`).join('') || '<tr><td colspan="5" class="mut">Chưa có.</td></tr>'}</tbody></table></div>`;
+  <h2>Lịch sử</h2><div class="card scroll"><table><thead><tr><th>Ngày</th><th class="n">kg</th><th class="n">Mỡ %</th><th class="n">Eo</th><th></th></tr></thead><tbody>${D.body.slice(-12).reverse().map(b => `<tr><td>${h(new Date(b.t).toLocaleDateString('vi-VN'))}</td><td class="n">${num(b.w, 1)}</td><td class="n">${b.f ? num(b.f, 1) : '—'}</td><td class="n">${b.waist ? num(b.waist) : '—'}</td><td class="n"><button class="ib del" data-bdel="${b.t}" aria-label="Xoá lần cân này">${ICON.bin}</button></td></tr>`).join('') || '<tr><td colspan="5" class="mut">Chưa có.</td></tr>'}</tbody></table></div>${D.trash.some(e => e.k === 'body') ? binBtn() : ''}`;
 }
 function lineSVG(pts) {
   const W = 340, H = 150, ws = pts.map(p => p.w), mn = Math.min(...ws, D.goals.weight) - 1, mx = Math.max(...ws, D.goals.weight) + 1;
@@ -1027,7 +1115,8 @@ function lineSVG(pts) {
 }
 function bBody() {
   app.querySelectorAll('[data-bdel]').forEach(b => b.onclick = () => { const x = D.body.find(y => String(y.t) === b.dataset.bdel); if (!x) return;
-    D.body = D.body.filter(y => y !== x); save(); render(); undoToast('Đã xoá lần cân này', () => { D.body.push(x); D.body.sort((p, q) => p.t - q.t); }); });
+    const e = { id: uid(), dt: Date.now(), k: 'body', x }; D.body = D.body.filter(y => y !== x); D.trash.push(e); save(); render(); undoToast('Đã xoá lần cân này', () => restoreTrash([e.id])); });
+  bindHist();
   const n = id => +($(id).value || '').replace(',', '.') || null;
   $('#bf').onsubmit = e => { e.preventDefault(); const w = n('#bw'); if (!w) return; const k = dkey(Date.now()); D.body = D.body.filter(b => dkey(b.t) !== k); D.body.push({ t: Date.now(), w, f: n('#bp'), waist: n('#be'), m: n('#bm') }); D.settings.profile.weight = w; save(); toast('Đã lưu'); render(); };
   $('#gf').onsubmit = e => { e.preventDefault(); D.goals = { reps: n('#g1') || 100, gymWeek: n('#g2') || 3, kmWeek: n('#g3') || 10, weight: n('#g4') || 68, remind: D.goals.remind || '18:30' }; D.settings.profile.height = n('#g6') || 170;
@@ -1071,19 +1160,6 @@ function bNote() {
 // ---------- Tập tại nhà ----------
 const today = () => dkey(Date.now());
 const mins = s => Math.max(1, Math.round(s / 60));
-let figRaf = 0;
-const figBox = (id, cls = '') => `<svg class="fig ${cls}" viewBox="0 0 120 90" data-fig="${id}" role="img" aria-label="Hình minh hoạ ${h(HM.HX[id]?.n || '')}">${staticFig(id)}</svg>`;
-const staticFig = (id, k = 1) => { const x = HM.HX[id]; return x ? HM.figureSVG(HM.joints(HM.mix(x.A, x.B, k)), x.props) : ''; };
-// Hình động: nội suy giữa 2 tư thế theo nhịp của từng bài (khoảng 25 hình/giây)
-function animFigs() {
-  cancelAnimationFrame(figRaf); let last = 0;
-  const loop = ts => {
-    const els = app.querySelectorAll('svg[data-fig].anim'); if (!els.length) return;
-    if (ts - last > (lightMode() ? 66 : 40)) { last = ts; els.forEach(el => { const x = HM.HX[el.dataset.fig]; if (!x) return; const k = (1 - Math.cos(2 * Math.PI * (ts / 1000) / x.sec)) / 2; el.innerHTML = HM.figureSVG(HM.joints(HM.mix(x.A, x.B, k)), x.props); }); }
-    figRaf = requestAnimationFrame(loop);
-  };
-  figRaf = requestAnimationFrame(loop);
-}
 // Thử thách: mỗi ngày lịch chỉ hoàn thành 1 ngày của thử thách (kể cả ngày nghỉ) để cơ có thời gian hồi phục.
 function chNow() {
   const ch = D.home.ch; if (!ch) return null;
@@ -1115,14 +1191,14 @@ function chalCard(c) {
 function vHome() {
   if (hp.on) return vPlayer();
   if (sub.home === 'lib') return `<h1>Thư viện động tác tại nhà</h1><button class="btn" data-hsub="main">← Quay lại</button>
-    <p class="sm mut">Tất cả không cần dụng cụ (một số bài dùng ghế hoặc tường). Bấm "Xem" để thấy hình động và cách làm.</p>
-    <div class="card list">${Object.entries(HM.HX).map(([id, x]) => `<div class="it">${figBox(id, 'sm')}<div class="grow"><b>${h(x.n)}</b> <span class="mut sm">(${h(x.en)})</span><br><span class="sm mut">${h(x.m)} · ${x.k === 'rep' ? 'đếm rep' : 'tính giờ'}</span></div><button class="btn" data-hx="${id}">Xem</button></div>`).join('')}</div>`;
+    <p class="sm mut">Tất cả không cần dụng cụ (một số bài dùng ghế hoặc tường). Bấm "Xem" để đọc cách làm từng bước.</p>
+    <div class="card list">${Object.entries(HM.HX).map(([id, x]) => `<div class="it"><div class="grow"><b>${h(x.n)}</b> <span class="mut sm">(${h(x.en)})</span><br><span class="sm mut">${h(x.m)} · ${x.k === 'rep' ? 'đếm rep' : 'tính giờ'}</span></div><button class="btn" data-hx="${id}">Xem</button></div>`).join('')}</div>`;
   const c = chNow();
-  return `<h1>Tập tại nhà</h1><p class="mut">Không cần dụng cụ, mỗi buổi 7–15 phút, có hẹn giờ, hình động và giọng đọc.</p>
+  return `<h1>Tập tại nhà</h1><p class="mut">Không cần dụng cụ, mỗi buổi 7–15 phút, có hẹn giờ và giọng đọc.</p>
    ${c ? chalCard(c) : `<h2>Chọn thử thách 30 ngày</h2><div class="grid2">${Object.entries(HM.CHAL).map(([id, C]) => `<div class="card" style="margin:0;display:grid;gap:6px"><h3>${C.ic} ${h(C.n)}</h3><p class="sm mut">${h(C.d)}</p><button class="btn pri" data-chal="${id}">Bắt đầu</button></div>`).join('')}</div>
      <p class="sm mut">Ngày 1, 11, 21, 30 kiểm tra sức mình; cứ 4 ngày nghỉ 1. Sau mỗi buổi bạn chấm Dễ / Vừa / Khó, SKHOE tự chỉnh độ khó buổi sau.</p>`}
    <h2>Bài nhanh</h2>
-   ${HM.QUICK.map(q => { const pl = HM.quickPlan(q, 1, D.home.qadj); return `<div class="card"><div class="row"><div class="grow"><h3>${h(q.n)}</h3><p class="sm mut">${h(q.d)} Khoảng ${mins(pl.est)} phút/vòng.</p></div>${figBox(q.ex[2] || q.ex[0], 'sm')}</div>
+   ${HM.QUICK.map(q => { const pl = HM.quickPlan(q, 1, D.home.qadj); return `<div class="card"><div class="row"><div class="grow"><h3>${h(q.n)}</h3><p class="sm mut">${h(q.d)} Khoảng ${mins(pl.est)} phút/vòng.</p></div></div>
      <p class="sm mut">${q.ex.map(id => h(HM.HX[id].n)).join(' · ')}</p>${q.note ? `<p class="note">${h(q.note)}</p>` : ''}
      <div class="row"><select data-qr="${q.id}" aria-label="Số vòng" style="width:auto;flex:none">${[1, 2, 3].map(r => `<option value="${r}">${r} vòng</option>`).join('')}</select><button class="btn pri grow" data-quick="${q.id}">▶ Bắt đầu</button></div></div>`; }).join('')}
    <button class="btn wide" data-hsub="lib">📖 Thư viện động tác (${Object.keys(HM.HX).length} bài)</button>
@@ -1133,13 +1209,10 @@ const itVal = r => r.reps || r.secs || 0;
 function hxDialog(id) {
   const x = HM.HX[id], d = document.createElement('div'); d.className = 'dlg';
   d.innerHTML = `<div class="in" role="dialog" aria-modal="true" aria-label="${h(x.n)}"><h2 style="margin-top:0">${h(x.n)} <span class="mut sm">(${h(x.en)})</span></h2>
-   <svg class="fig big anim" viewBox="0 0 120 90" data-fig="${id}">${staticFig(id)}</svg>
    <p class="sm mut">${h(x.m)}</p><ol class="sm">${x.how.map(t => `<li>${h(t)}</li>`).join('')}</ol>
    ${x.easy ? `<p class="sm">Dễ hơn: <b>${h(HM.HX[x.easy].n)}</b></p>` : ''}${x.hard ? `<p class="sm">Khó hơn: <b>${h(HM.HX[x.hard].n)}</b></p>` : ''}
    <button class="btn wide" data-x>Đóng</button></div>`;
   document.body.append(d); d.querySelector('[data-x]').onclick = () => d.remove(); d.onclick = e => { if (e.target === d) d.remove(); };
-  // hình động trong hộp thoại (ngoài #app)
-  const el = d.querySelector('svg'); let last = 0; const loop = ts => { if (!d.isConnected) return; requestAnimationFrame(loop); if (ts - last < (lightMode() ? 66 : 40)) return; last = ts; const k = (1 - Math.cos(2 * Math.PI * (ts / 1000) / x.sec)) / 2; el.innerHTML = HM.figureSVG(HM.joints(HM.mix(x.A, x.B, k)), x.props); }; requestAnimationFrame(loop);
 }
 function bHome() {
   if (hp.on) return bPlayer();
@@ -1162,7 +1235,7 @@ function startPlayer(plan, meta) {
   Object.assign(hp, { on: true, steps: [{ ready: 5 }, ...plan.steps], i: 0, res: [], test: {}, t0: Date.now(), meta, paused: false, done: false });
   wake(true); enterStep(); render(); window.scrollTo(0, 0);
 }
-function stopPlayer() { clearInterval(hp.tick); cancelAnimationFrame(figRaf); hp.on = false; wake(false); }
+function stopPlayer() { clearInterval(hp.tick); hp.on = false; wake(false); }
 const curStep = () => hp.steps[hp.i];
 const stepSecs = s => s.ready || s.rest || s.secs || 0;
 const nextWork = (from = hp.i + 1) => hp.steps.slice(from).find(s => s.ex);
@@ -1172,9 +1245,9 @@ function enterStep() {
   hp.val = s.reps || (s.test === 'M' ? (D.home.ch?.M || (s.ex === 'pushup' ? 10 : 20)) : 0); hp.sw = 0; hp.swOn = false;
   const nx = nextWork(hp.i);
   if (s.ready) say(`Chuẩn bị. ${cheer('start')} Bài đầu tiên: ${HM.HX[nx.ex].n}.`);
-  else if (s.rest) { const n2 = nextWork(); say(`Nghỉ ${s.rest} giây.${n2 ? ' Tiếp theo: ' + HM.HX[n2.ex].n + (n2.reps ? `, ${n2.reps} lần` : n2.secs ? `, ${n2.secs} giây` : '') : ''}`); beep(660, 120); }
+  else if (s.rest) { const n2 = nextWork(); say(`Nghỉ${secOn() ? ` ${s.rest} giây` : ''}.${n2 ? ' Tiếp theo: ' + HM.HX[n2.ex].n + amount(n2) : ''}`); beep(660, 120); }
   else if (s.test) say(s.test === 'T' ? `Kiểm tra: ${HM.HX[s.ex].n} lâu nhất có thể. Bấm bắt đầu khi vào tư thế.` : `Kiểm tra: ${HM.HX[s.ex].n} nhiều nhất có thể, đúng kỹ thuật. Xong thì nhập số lần.`);
-  else { say(`${HM.HX[s.ex].n}${s.reps ? `, ${s.reps} lần` : s.secs ? `, ${s.secs} giây` : ''}. Bắt đầu!`); beep(990, 150); buzz(60); }
+  else { say(`${HM.HX[s.ex].n}${amount(s)}. Bắt đầu!`); beep(990, 150); buzz(60); }
   clearInterval(hp.tick); hp.tick = setInterval(playerTick, 200);
 }
 function playerTick() {
@@ -1184,7 +1257,7 @@ function playerTick() {
   const left = Math.max(0, hp.end - Date.now()), sec = Math.ceil(left / 1000), tot = stepSecs(s);
   const e = $('#ppT'); if (e) e.textContent = fmtDur(sec); const m = $('#ppM'); if (m) m.style.width = (100 - left / (tot * 1000) * 100) + '%';
   if (s.secs && !hp.said.half && tot >= 20 && left <= tot * 500) { hp.said.half = 1; say(s.ex && HM.HX[s.ex].side ? 'Đổi bên.' : cheer('mid'), true); }
-  if (sec <= 3 && sec >= 1 && !hp.said['c' + sec]) { hp.said['c' + sec] = 1; beep(sec === 1 ? 1200 : 880, 120); if (sec === 3 && tot >= 10) say('3, 2, 1', true); }
+  if (sec <= 3 && sec >= 1 && !hp.said['c' + sec]) { hp.said['c' + sec] = 1; beep(sec === 1 ? 1200 : 880, 120); if (sec === 3 && tot >= 10 && secOn()) say('3, 2, 1', true); }
   if (left <= 0) { if (s.secs) hp.res.push({ ex: s.ex, secs: s.secs }); advance(); }
 }
 function advance(n = 1) {
@@ -1205,7 +1278,7 @@ function vPlayer() {
      <h2>Buổi này thế nào?</h2><p class="sm mut">SKHOE dựa vào đây để chỉnh buổi sau: Dễ → tăng khoảng 7%, Khó → giảm khoảng 7%.</p>
      <div class="grid2" style="grid-template-columns:repeat(3,minmax(0,1fr))">${Object.entries(HM.RATE).map(([k, [n]]) => `<button class="btn ${k === 'ok' ? 'pri' : ''}" data-rate="${k}">${n}</button>`).join('')}</div>
      <button class="btn wide danger" id="ppDiscard" style="margin-top:10px">Không lưu buổi này</button>`; }
-  const x = s.ex ? HM.HX[s.ex] : null, nx = nextWork(), showEx = x || (nx && HM.HX[nx.ex]), showId = s.ex || nx?.ex;
+  const x = s.ex ? HM.HX[s.ex] : null, nx = nextWork(), showEx = x || (nx && HM.HX[nx.ex]);
   const timed = !!stepSecs(s);
   let center;
   if (s.ready) center = `<p class="pp-k">Chuẩn bị</p><div class="pp-n" id="ppT">${fmtDur(s.ready)}</div>`;
@@ -1219,22 +1292,20 @@ function vPlayer() {
    <div class="meter"><i style="width:${hp.i / hp.steps.length * 100}%"></i></div>
    <div class="card pp">${s.tag ? `<span class="tag">${h(s.tag)}</span>` : ''}${s.set ? `<span class="tag r">Set ${s.set}/${s.of}</span>` : ''}
     <h2 style="margin:6px 0">${s.rest || s.ready ? 'Tiếp theo: ' : ''}${showEx ? h(showEx.n) : ''} <span class="mut sm">${showEx ? '(' + h(showEx.en) + ')' : ''}</span></h2>
-    ${showId ? `<svg class="fig big anim" viewBox="0 0 120 90" data-fig="${showId}">${staticFig(showId)}</svg>` : ''}
     ${(s.rest || s.ready) && nx ? `<p class="sm mut" style="text-align:center">${h(stepLine(nx))}</p>` : ''}
     ${center}
     ${timed ? `<div class="meter"><i id="ppM" style="width:0%"></i></div>` : ''}
     ${showEx ? `<details class="sm"><summary>Cách làm</summary><ol>${showEx.how.map(t => `<li>${h(t)}</li>`).join('')}</ol></details>` : ''}</div>
-   <div class="row">${hp.i > 1 ? '<button class="btn grow" id="ppPrev">⏮ Lùi</button>' : ''}${timed ? `<button class="btn grow" id="ppPause">${hp.paused ? '▶ Tiếp' : '⏸ Dừng'}</button>` : ''}${s.rest ? '<button class="btn grow" id="ppMore">+20 giây</button>' : ''}<button class="btn grow" id="ppNext">Bỏ qua ⏭</button></div>`;
+   <div class="row">${hp.i > 1 ? '<button class="btn grow" id="ppPrev">⏮ Lùi</button>' : ''}${timed ? `<button class="btn grow" id="ppPause">${hp.paused ? '▶ Tiếp' : '⏸ Dừng'}</button>` : ''}${s.rest ? '<button class="btn grow" id="ppMore">+20 giây</button>' : ''}<button class="btn grow" id="ppNext">Bỏ qua ⏭</button></div>${voiceChips()}`;
 }
 function bPlayer() {
-  animFigs();
   const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
   if (hp.done) {
     app.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => saveHome(b.dataset.rate));
     on('#ppDiscard', () => confirmDlg('Bỏ buổi này, không lưu?', () => { stopPlayer(); render(); }));
     return;
   }
-  const s = curStep();
+  const s = curStep(); bindVoiceChips();
   on('#ppExit', () => confirmDlg('Thoát buổi tập? Phần đã làm sẽ không được lưu.', () => { stopPlayer(); render(); }));
   on('#ppNext', () => { if (s.secs && hp.end) hp.res.push({ ex: s.ex, secs: Math.round(s.secs - Math.max(0, hp.end - Date.now()) / 1000) }); advance(1); });
   on('#ppPrev', () => { let j = hp.i - 1; while (j > 0 && !hp.steps[j].ex) j--; advance(j - hp.i); });
@@ -1242,9 +1313,9 @@ function bPlayer() {
   on('#ppPause', () => { if (hp.paused) { hp.end = Date.now() + hp.left; hp.paused = false; } else { hp.left = Math.max(0, hp.end - Date.now()); hp.paused = true; } render(); });
   const val = $('#ppVal'); const setV = v => { hp.val = Math.max(0, Math.min(999, v)); if (val) val.value = hp.val; };
   on('#ppMinus', () => setV(hp.val - 1)); on('#ppPlus', () => setV(hp.val + 1)); if (val) val.oninput = () => { hp.val = +val.value || 0; };
-  on('#ppDone', () => { const v = +hp.val || 0; if (s.test === 'M') hp.test.M = v; if (v) hp.res.push({ ex: s.ex, reps: v }); say(v ? `${v} lần. ${cheer('mid')}` : '', false); advance(1); });
+  on('#ppDone', () => { const v = +hp.val || 0; if (s.test === 'M') hp.test.M = v; if (v) hp.res.push({ ex: s.ex, reps: v }); say(v ? `${repOn() ? v + ' lần. ' : ''}${cheer('mid')}` : '', false); advance(1); });
   on('#ppSw', () => { if (!hp.swOn) { hp.sw = Date.now(); hp.swOn = true; say('Bắt đầu!'); beep(990, 150); render(); }
-    else { const t = Math.round((Date.now() - hp.sw) / 1000); hp.swOn = false; hp.test.T = t; hp.res.push({ ex: s.ex, secs: t }); say(`${t} giây. ${cheer('mid')}`); advance(1); } });
+    else { const t = Math.round((Date.now() - hp.sw) / 1000); hp.swOn = false; hp.test.T = t; hp.res.push({ ex: s.ex, secs: t }); say(`${secOn() ? t + ' giây. ' : ''}${cheer('mid')}`); advance(1); } });
 }
 const REPMAP = { pushup: 'pushup', bwsquat: 'squat', situp: 'situp' };
 function saveHome(rate) {
@@ -1506,7 +1577,8 @@ function vSet() {
    <button class="btn" id="pswitch">Đổi người tập</button><button class="btn" id="pdel" style="color:var(--red)">Xoá hồ sơ này</button></div>
   ${remindCard()}
   <h2>Giọng đọc</h2>
-  <div class="card"><div class="row"><label class="row grow" for="sv"><input type="checkbox" id="sv" ${s.voice ? 'checked' : ''}> Đọc to số rep, lỗi tư thế, hết giờ nghỉ</label><button class="btn" id="tv">Nghe thử</button></div>
+  <div class="card"><div class="row"><label class="row grow" for="sv"><input type="checkbox" id="sv" ${s.voice ? 'checked' : ''}> Bật giọng đọc</label><button class="btn" id="tv">Nghe thử</button></div>
+   <p class="sm mut">Muốn vẫn nghe cổ vũ, lỗi tư thế và hết giờ nghỉ nhưng không đọc số thì tắt riêng ở đây:</p>${voiceChips()}
    <label class="f" style="margin-top:8px">App nói bằng<select id="svf"><option value="">Giọng máy</option></select></label>
    <button class="btn pri wide" id="rvOpen" style="margin-top:10px">🎙 Thu giọng thật của bạn</button>
    <p class="sm mut">Bạn đọc số đếm và câu cổ vũ một lần, app dùng đúng giọng bạn khi tập. Bản thu nằm trên máy, được mã hoá.</p>
@@ -1517,8 +1589,8 @@ function vSet() {
    <p class="sm mut" id="svnote"></p>
    <p class="sm mut">Âm lượng ở đây là so với âm lượng nhạc của máy; muốn to hơn nữa thì tăng nút âm lượng của điện thoại. "Kiểu cổ vũ" đổi câu nói theo vùng miền (cứ 5 rep có 1 câu). Chất giọng Bắc/Nam thật sự phụ thuộc giọng đọc mà máy có; Google thường chỉ có vài giọng tiếng Việt.</p></div>
   <h2>Độ nhạy khi đếm</h2>
-  <div class="card grid2"><label class="f">Đếm theo khoảng cách: <b id="ssv">${s.sens}</b>/5${rng('ssens', s.sens, 1, 5, 1)}</label><label class="f">Đếm bằng AI: <b id="sav">${s.aiSens}</b>/5${rng('saisens', s.aiSens, 1, 5, 1)}</label>
-   <label class="f" style="grid-column:1/-1">Nguồn đo khi đếm theo khoảng cách<select id="sds"><option value="auto" ${s.distSrc === 'auto' ? 'selected' : ''}>Tự động (${isNative ? 'cảm biến ánh sáng' : 'camera'})</option>${isNative ? `<option value="light" ${s.distSrc === 'light' ? 'selected' : ''}>Cảm biến ánh sáng</option><option value="prox" ${s.distSrc === 'prox' ? 'selected' : ''}>Cảm biến tiệm cận (chỉ khi ngực sát máy)</option>` : ''}<option value="cam" ${s.distSrc === 'cam' ? 'selected' : ''}>Camera trước (độ che sáng)</option></select></label>
+  <div class="card grid2"><label class="f">Chống đẩy (khoảng cách): <b id="ssv">${s.sens}</b>/5${rng('ssens', s.sens, 1, 5, 1)}</label><label class="f">Hít xà, treo xà, chấm kỹ thuật: <b id="sav">${s.aiSens}</b>/5${rng('saisens', s.aiSens, 1, 5, 1)}</label>
+   <label class="f" style="grid-column:1/-1">Nguồn đo khi đếm theo khoảng cách<select id="sds"><option value="auto" ${s.distSrc === 'auto' ? 'selected' : ''}>Khoảng cách tới mặt, camera trước (khuyên dùng)</option>${isNative ? `<option value="light" ${s.distSrc === 'light' ? 'selected' : ''}>Cảm biến ánh sáng</option><option value="prox" ${s.distSrc === 'prox' ? 'selected' : ''}>Cảm biến tiệm cận (chỉ khi ngực sát máy)</option>` : ''}<option value="cam" ${s.distSrc === 'cam' ? 'selected' : ''}>Camera trước, đo độ che sáng</option></select></label>
    <p class="sm mut" style="grid-column:1/-1">Số càng cao càng dễ tính rep (nhạy hơn), nhưng dễ đếm nhầm hơn. Đếm thiếu thì tăng lên 4–5; đếm thừa thì giảm.</p></div>
   <div class="card grid2"><label class="f">Nghỉ giữa set mặc định (giây)<input id="sr" inputmode="numeric" value="${s.rest}"></label>
    <label class="f">Bộ xử lý AI<select id="sdl"><option value="CPU" ${s.delegate !== 'GPU' ? 'selected' : ''}>CPU (ổn định, khuyên dùng)</option><option value="GPU" ${s.delegate === 'GPU' ? 'selected' : ''}>GPU (nhanh hơn, có thể sai)</option></select></label><label class="f">Mức xử lý<select id="spf">${[['auto', 'Tự động'], ['light', 'Nhẹ (đỡ nóng, đỡ pin)'], ['full', 'Đầy đủ']].map(([k, n]) => `<option value="${k}" ${(s.perf || 'auto') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label class="f">Thông tin chẩn đoán<select id="sdg"><option value="1" ${s.diag !== false ? 'selected' : ''}>Hiện</option><option value="0" ${s.diag === false ? 'selected' : ''}>Ẩn</option></select></label></div>
@@ -1542,7 +1614,7 @@ function vSet() {
   <div class="card sm"><ul><li>Không cần PIN hay vân tay: mở app là tập. Đổi lại, ai cầm được điện thoại đang mở khoá cũng xem được dữ liệu trong app. Hãy dùng khoá màn hình của điện thoại.</li><li>Dữ liệu từng hồ sơ nằm trên máy, mã hoá AES-256-GCM bằng ${isNative ? 'khoá trong Android Keystore (chip bảo mật của máy)' : 'khoá không xuất được của trình duyệt'}. Android không sao lưu dữ liệu app này ra ngoài.</li><li>Không máy chủ, không tài khoản, không quảng cáo, không theo dõi. Ảnh camera chỉ xử lý trong bộ nhớ, không ghi lại. Micro chỉ mở khi bạn bấm thu giọng; bản thu mã hoá trên máy.</li></ul>
    <button class="btn" id="wipe" style="color:var(--red)">Xoá toàn bộ dữ liệu của mọi hồ sơ</button></div>
   <h2>Giới thiệu</h2>
-  <div class="card sm"><p>SKHOE ${isNative ? 'bản app Android' : 'bản web'}. Nhận diện tư thế: <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js" target="_blank" rel="noopener noreferrer">MediaPipe Pose Landmarker</a> (Google), chạy trên máy.</p>
+  <div class="card sm"><p>SKHOE ${isNative ? 'bản app Android' : 'bản web'}. Nhận diện tư thế: <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js" target="_blank" rel="noopener noreferrer">MediaPipe Pose Landmarker</a> và Face Detector (Google), chạy trên máy.</p>
    <p>Đồng hồ Huawei: kết nối trực tiếp cần <a href="https://developer.huawei.com/consumer/en/hms/huaweihealth/" target="_blank" rel="noopener noreferrer">Huawei Health Kit</a>, sẽ làm ở giai đoạn sau. Hiện nhập tay hoặc nhập tệp GPX/TCX.</p></div>`;
 }
 // Bảng cấu hình: đọc ngay trên máy, chỉ hiện trên màn hình, không gửi đi đâu.
@@ -1566,10 +1638,13 @@ async function benchAI() {
         const t = performance.now(); P.detect(c, t); a.push(performance.now() - t); await new Promise(r => setTimeout(r, 5)); }
       res[d] = a.slice(5).sort((x, y) => x - y)[7]; // trung vị, bỏ 5 hình đầu
     }
+    put('Đang đo nhận diện khuôn mặt…'); P.resetPose(); await F.loadFace(); const fa = [];
+    for (let k = 0; k < 20; k++) { if (!b.isConnected) return; const t = performance.now(); F.detectFace(c, t, false); fa.push(performance.now() - t); await new Promise(r => setTimeout(r, 5)); }
+    const fms = fa.slice(5).sort((x, y) => x - y)[7];
     const use = D.settings.delegate === 'GPU' && res.GPU ? 'GPU' : 'CPU'; if (res[use]) setAiMs(res[use]);
-    put(`CPU: ${num(res.CPU)} ms mỗi hình. GPU: ${res.GPU ? num(res.GPU) + ' ms mỗi hình' : 'máy không chạy được'}. ` + (res.GPU && res.GPU < res.CPU * 0.6 ? 'GPU nhanh hơn rõ, bạn có thể thử chọn GPU ở mục Bộ xử lý AI; nếu đếm sai thì đổi lại CPU.' : 'Nên giữ CPU.'));
+    put(`Khuôn mặt (đếm chống đẩy): ${num(fms)} ms mỗi hình. Cả người (hít xà, treo xà): CPU ${num(res.CPU)} ms mỗi hình. GPU: ${res.GPU ? num(res.GPU) + ' ms mỗi hình' : 'máy không chạy được'}. ` + (res.GPU && res.GPU < res.CPU * 0.6 ? 'GPU nhanh hơn rõ, bạn có thể thử chọn GPU ở mục Bộ xử lý AI; nếu đếm sai thì đổi lại CPU.' : 'Nên giữ CPU.'));
     showDev();
-  } catch (e) { put('Không đo được: ' + e.message); } finally { P.resetPose(); b.disabled = false; }
+  } catch (e) { put('Không đo được: ' + e.message); } finally { P.resetPose(); F.resetFace(); b.disabled = false; }
 }
 async function renameProfile(name) { const ix = await V.getIndex(), p = ix.profiles.find(x => x.id === PID); if (p) { p.name = name; await V.setIndex(ix); PNAME = name; } }
 async function geminiModels(key) {
@@ -1585,7 +1660,7 @@ async function geminiModels(key) {
 }
 function bSet() {
   if (rv.open) return bVoice();
-  vSetAsync(); bRemind(); const s = D.settings;
+  vSetAsync(); bRemind(); bindVoiceChips(); const s = D.settings;
   const lbl = (id, t) => { const e = $(id); if (e) e.textContent = t; };
   $('#pn').onchange = e => { const v = e.target.value.trim(); if (v) renameProfile(v).then(() => toast('Đã đổi tên')); };
   $('#sh').onchange = e => { s.profile.height = +e.target.value || s.profile.height; save(); };

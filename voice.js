@@ -124,7 +124,7 @@ export function groups(cheers, custom, moves) {
   return [
     { id: 'num', n: 'Số đếm', d: 'Nên thu trước. Từ 27 số và 3 chữ ghép, app tự ghép được mọi số từ 1 đến 999.', items: [...nums, ...P(['mốt', 'lăm', 'trăm'])], hint: { mốt: 'như trong "hai mươi mốt"', lăm: 'như trong "hai mươi lăm"', trăm: 'như trong "một trăm"' } },
     { id: 'cheer', n: 'Câu cổ vũ', d: 'Nói đúng kiểu của bạn. Có thể thêm câu riêng ở dưới.', items: uniq(P([...cheers.start, ...cheers.mid, ...cheers.end, ...custom])) },
-    { id: 'count', n: 'Kết quả và lỗi tư thế', d: 'Dùng khi đếm rep và tập gym.', items: P(['Xong', 'rep', 'lần', 'giây', 'Treo', 'Điểm', 'Chưa đủ sâu', 'Võng lưng', 'Mông quá cao', 'Quá nhanh', 'Đổ người quá nhiều', 'Gối chụm vào trong', 'Chưa gập đủ', 'Quá nhanh, dùng đà', 'Cằm chưa qua xà', 'Đu người lấy đà', 'Hết giờ nghỉ', 'Vào set tiếp theo', 'Kỷ lục mới']) },
+    { id: 'count', n: 'Kết quả và lỗi tư thế', d: 'Dùng khi đếm rep và tập gym.', items: P(['Xong', 'rep', 'lần', 'giây', 'Treo', 'Điểm', 'Chưa đủ sâu', 'Võng lưng', 'Mông quá cao', 'Quá nhanh', 'Cằm chưa qua xà', 'Đu người lấy đà', 'Hết giờ nghỉ', 'Vào set tiếp theo', 'Kỷ lục mới', 'Chưa thấy mặt']) },
     { id: 'home', n: 'Tập tại nhà', d: 'Lời dẫn và tên động tác.', items: uniq(P(['Chuẩn bị', 'Bài đầu tiên', 'Tiếp theo', 'Nghỉ', 'Bắt đầu', 'Đổi bên', 'Xong buổi tập', 'Kiểm tra', 'lâu nhất có thể', 'Bấm bắt đầu khi vào tư thế', 'nhiều nhất có thể, đúng kỹ thuật', 'Xong thì nhập số lần', ...moves])) },
     { id: 'run', n: 'Chạy bộ', d: 'Báo quãng đường và tốc độ mỗi km.', items: [['#0', 'không'], ...P(['linh', 'phẩy', 'ki lô mét', 'Tốc độ', 'phút', 'mỗi ki lô mét', 'Bắt đầu chạy'])], hint: { linh: 'như trong "một trăm linh năm"', phẩy: 'như trong "hai phẩy năm"' } },
   ];

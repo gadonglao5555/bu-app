@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SKHOE — tập luyện</title>
-<meta name="claude:search" content="SKHOE là ứng dụng tập luyện thử nghiệm trên điện thoại: đếm rep chống đẩy, squat, gập bụng, hít xà và bấm giờ treo xà bằng camera và AI nhận diện tư thế, kèm chấm lỗi kỹ thuật. Có nhật ký gym với thư viện bài tập, giáo án powerlifting, thể hình và sức khoẻ, hẹn giờ nghỉ, kỷ lục, chạy bộ GPS, cân nặng và biểu đồ cột tổng kết theo ngày, tuần, tháng, quý, năm. Dữ liệu mã hoá trên máy, không cần mã PIN.">
+<meta name="claude:search" content="SKHOE là ứng dụng tập luyện thử nghiệm trên điện thoại: đếm rep chống đẩy bằng khoảng cách tới khuôn mặt qua camera trước, hít xà và bấm giờ treo xà bằng AI nhận diện tư thế, kèm chấm lỗi kỹ thuật. Có nhật ký gym với thư viện bài tập, giáo án powerlifting, thể hình và sức khoẻ, hẹn giờ nghỉ, kỷ lục, chạy bộ GPS, cân nặng và biểu đồ cột tổng kết theo ngày, tuần, tháng, quý, năm. Dữ liệu mã hoá trên máy, không cần mã PIN.">
 <meta name="theme-color" content="#e8361e">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -109,7 +109,7 @@ input[type=checkbox]{width:26px;height:26px;min-height:0;accent-color:var(--red)
 .blab{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;font-size:11px;color:var(--mut);text-align:center;margin-top:4px}
 .blab span{overflow:hidden;white-space:nowrap}
 /* camera */
-.stage{position:relative;border-radius:18px;overflow:hidden;background:#0c0d0d;aspect-ratio:3/4;max-height:68vh;margin:10px auto}
+.stage{scroll-margin-top:calc(78px + env(safe-area-inset-top));position:relative;border-radius:18px;overflow:hidden;background:#0c0d0d;aspect-ratio:3/4;max-height:68vh;margin:10px auto}
 .stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .stage .mir{transform:scaleX(-1)}
 .hud{position:absolute;inset:0;display:grid;grid-template-rows:auto 1fr auto;pointer-events:none;color:#fff;text-shadow:0 2px 8px #000a}
@@ -150,9 +150,6 @@ details summary{cursor:pointer;font-weight:700;min-height:52px;display:flex;alig
 .av{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;color:#fff;font-weight:700;font-size:.9rem;flex:none}
 .ai-out{white-space:pre-wrap;line-height:1.5}
 /* tập tại nhà */
-svg.fig{display:block;width:100%;height:auto;max-width:420px;margin:0 auto}
-svg.fig.sm{width:84px;flex:none;border-radius:10px;background:var(--bg)}
-svg.fig.big{background:var(--bg);border-radius:14px;margin:6px auto}
 .pp{text-align:center}.pp h2{text-align:left}
 .pp-n{font-size:min(24vw,96px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;margin:4px 0}
 .pp-k{font-weight:700;color:var(--mut);margin:4px 0}

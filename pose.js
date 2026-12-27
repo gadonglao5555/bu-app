@@ -32,8 +32,8 @@ const vis = (lm, ids) => ids.reduce((s, i) => s + (lm[i].visibility ?? 1), 0) / 
 
 export const EXERCISES = {
   pushup: { n: 'Chống đẩy (Push-up)', tip: 'Đặt máy dưới sàn cách 1–1,5 m, nghiêng 30–45° so với người, dựng máy để thấy ít nhất vai, khuỷu, cổ tay và hông của bên gần máy. Hay đếm thiếu thì tăng Độ nhạy AI lên 4–5 trong Cài đặt (mức 5 tính cả rep chưa đủ sâu nhưng vẫn báo lỗi).' },
-  squat: { n: 'Squat (Squat)', tip: 'Dựng điện thoại cao ngang hông, cách 2–3 m, thấy toàn thân. Đặt chéo 45° để đo độ sâu tốt nhất.' },
-  situp: { n: 'Gập bụng (Sit-up)', tip: 'Đặt điện thoại bên hông, cách 1,5–2 m, thấy vai – hông – gối.' },
+  // Không đếm bằng camera nữa (2026-12-27), chỉ giữ tên để hiện lịch sử cũ và buổi tập tại nhà
+  squat: { n: 'Squat (Squat)', old: true }, situp: { n: 'Gập bụng (Sit-up)', old: true },
   pullup: { n: 'Hít xà (Pull-up)', tip: 'Dựng điện thoại phía trước xà, cách 2–3 m, thấy cả tay trên xà và hông.' },
   hang: { n: 'Treo xà (Dead Hang)', tip: 'Dựng điện thoại phía trước xà, thấy tay trên xà và người. Đồng hồ chạy khi tay duỗi trên đầu.' },
 };
@@ -43,7 +43,7 @@ export const EXERCISES = {
 export function makeCounter(type, sens = 3, countShallow = false) {
   const k = Math.min(5, Math.max(1, sens | 0)) - 1;
   const T = { pEnter: [0.7, 0.75, 0.8, 0.83, 0.86][k], pDeep: [0.4, 0.45, 0.55, 0.62, 0.7][k], eDeep: [90, 95, 105, 112, 120][k],
-    sEnter: [0.8, 0.85, 0.88, 0.9, 0.92][k], kDeep: [95, 100, 108, 115, 120][k], dA: (k - 2) * 5 };
+    qUp: [0.5, 0.55, 0.62, 0.68, 0.74][k], qHang: [0.88, 0.85, 0.8, 0.76, 0.72][k], chin: [0, 0.05, 0.1, 0.15, 0.2][k] };
   const shallowOk = countShallow || k === 4;
   const S = { type, reps: 0, bad: 0, scores: [], faults: {}, phase: 'up', min: 999, max: 0, worst: 0, t0: 0, hangMs: 0, lastT: 0, ema: null, msg: '', swing: [0, 0] };
   const fault = k => (S.faults[k] = (S.faults[k] || 0) + 1);
@@ -56,13 +56,19 @@ export function makeCounter(type, sens = 3, countShallow = false) {
     return { rep: ok, n: S.reps, score, msgs };
   };
 
+  const hangTick = now => {
+    const active = !!S.okAt && now - S.okAt < 800;
+    if (active && S.lastT) S.hangMs += now - S.lastT;
+    S.lastT = active ? now : 0; S.msg = active ? 'Đang treo' : 'Đưa hai tay lên xà, duỗi thẳng tay';
+    return { hang: active, secs: Math.floor(S.hangMs / 1000) };
+  };
   function step(lm, w, now) { // lm: landmark ảnh (0..1), w: world landmark (mét)
-    if (!lm || !w) return null;
+    if (!lm || !w) return type === 'hang' ? hangTick(now) : null;
     S.a = S.pt ? Math.min(0.9, Math.max(0.2, 1 - Math.exp(-(now - S.pt) / 80))) : 1; S.pt = now;
     const L = vis(lm, [11, 13, 15, 23]), R = vis(lm, [12, 14, 16, 24]);
     const [sh, el, wr, hp, kn, an] = L >= R ? [11, 13, 15, 23, 25, 27] : [12, 14, 16, 24, 26, 28];
-    const need = type === 'pushup' ? [sh, wr] : type === 'squat' ? [hp, an] : null;
-    if ((need ? vis(lm, need) : Math.max(L, R)) < 0.45) { S.msg = 'Không thấy rõ người — chỉnh lại vị trí điện thoại'; return { lost: true }; }
+    const need = type === 'pushup' || type === 'pullup' ? [sh, wr] : null;
+    if (type !== 'hang' && vis(lm, need) < 0.45) { S.msg = 'Không thấy rõ người — chỉnh lại vị trí điện thoại'; return { lost: true }; }
     if (!S.t0) S.t0 = now;
 
     const V = i => lm[i].visibility ?? 0;
@@ -94,71 +100,34 @@ export function makeCounter(type, sens = 3, countShallow = false) {
       }
       return { angle: e };
     }
-    if (type === 'squat') {
-      // Đếm theo độ hạ hông trên ảnh (hông–cổ chân), độ sâu: hông ngang/thấp hơn gối hoặc góc gối ≤ 100°
-      const hy = (lm[23].y + lm[24].y) / 2, ay = (lm[27].y + lm[28].y) / 2, ky = (lm[25].y + lm[26].y) / 2;
-      const d = Math.max(0, ay - hy); S.maxD = Math.max((S.maxD || 0) * 0.9995, d);
-      const pr = S.maxD > 0.03 ? smooth(d / S.maxD) : 1;
-      const k = ang(w[hp], w[kn], w[an]);
-      const torso = Math.atan2(Math.abs(w[sh].x - w[hp].x), Math.abs(w[sh].y - w[hp].y)) * 180 / Math.PI;
-      const kneeW = Math.abs(w[25].x - w[26].x), ankW = Math.abs(w[27].x - w[28].x);
-      S.dbg = `tiến trình ${Math.round(pr * 100)}% · gối ${Math.round(k)}°`;
-      if (S.phase === 'up' && pr < T.sEnter && S.maxD > 0.03) { S.phase = 'down'; S.min = 999; S.max = 0; S.deepY = 0; }
-      if (S.phase === 'down') {
-        S.min = Math.min(S.min, k); S.max = Math.max(S.max, torso);
-        if (hy >= ky - 0.02) S.deepY = 1;
-        if (ankW > 0.05 && kneeW < ankW * 0.8 && V(25) > 0.6 && V(26) > 0.6) S.swing[1] = 1;
-        if (pr > Math.min(0.97, T.sEnter + 0.06)) {
-          S.phase = 'up'; const m = []; let sc = 100; const deep = S.min <= T.kDeep || S.deepY === 1;
-          if (!deep) { m.push('Chưa đủ sâu'); sc -= 30; }
-          if (S.max > 50) { m.push('Đổ người quá nhiều'); sc -= 15; }
-          if (S.swing[1] === 1) { m.push('Gối chụm vào trong'); sc -= 20; }
-          if (now - S.t0 < 900) { m.push('Quá nhanh'); sc -= 10; }
-          return finish(deep || shallowOk, Math.max(0, sc), m, now);
-        }
-      }
-      return { angle: k };
-    }
-    if (type === 'situp') {
-      const h = smooth(ang(w[sh], w[hp], w[kn]));
-      if (S.phase === 'up' && h > 120) S.phase = 'lying';
-      if (S.phase === 'lying' && h < 110 + T.dA) S.phase = 'rising';
-      if (S.phase === 'rising') {
-        S.min = Math.min(S.min, h);
-        if (h > 120) {
-          S.phase = 'lying'; const m = []; const ok = S.min <= 75 + T.dA * 2; let sc = 100;
-          if (!ok) m.push('Chưa gập đủ'); if (now - S.t0 < 800) { m.push('Quá nhanh, dùng đà'); sc -= 15; }
-          return finish(ok, sc, m, now);
-        }
-      }
-      return { angle: h };
-    }
     if (type === 'pullup') {
-      const e = smooth(ang(w[sh], w[el], w[wr]));
-      const chinOver = lm[0].y < Math.min(lm[15].y, lm[16].y) + 0.01;
-      const hx = (lm[23].x + lm[24].x) / 2;
-      if (S.phase === 'up' && e > 150 - T.dA) S.phase = 'hang';
-      if (S.phase === 'hang' && e < 120 + T.dA) { S.phase = 'pull'; S.swing = [hx, hx]; S.max = 0; }
+      // Tín hiệu chính: khoảng cách dọc vai–cổ tay trên ảnh. Treo thẳng tay = dài nhất, kéo lên = ngắn lại.
+      // Ổn định hơn góc khuỷu 3D khi máy đặt dưới thấp nhìn lên hoặc ít hình/giây.
+      const both = Math.min(V(11), V(12), V(15), V(16)) > 0.5, avg = (a, b) => (lm[a].y + lm[b].y) / 2;
+      const wrY = both ? avg(15, 16) : lm[wr].y, d = Math.max(0, (both ? avg(11, 12) : lm[sh].y) - wrY);
+      if (lm[0].y > wrY) S.maxD = Math.max((S.maxD || 0) * 0.9998, d); // chỉ lấy mốc khi tay ở trên đầu
+      if (!(S.maxD > 0.05)) { S.msg = 'Đưa hai tay lên xà, treo thẳng tay'; return null; }
+      const pr = smooth(d / S.maxD), hx = (lm[23].x + lm[24].x) / 2;
+      S.dbg = `tiến trình ${Math.round(pr * 100)}%`;
+      if (S.phase === 'up' && pr > T.qHang) { S.phase = 'hang'; S.msg = 'Sẵn sàng, kéo lên'; }
+      if (S.phase === 'hang' && pr < T.qUp) { S.phase = 'pull'; S.swing = [hx, hx]; S.max = 0; S.t0 = now; }
       if (S.phase === 'pull') {
-        if (chinOver) S.max = 1;
+        if (lm[0].y < wrY + T.chin * S.maxD) S.max = 1;
         S.swing[0] = Math.min(S.swing[0], hx); S.swing[1] = Math.max(S.swing[1], hx);
-        if (e > 150 - T.dA) {
+        if (pr > T.qHang) {
           S.phase = 'hang'; const m = []; const ok = S.max === 1; let sc = 100;
           if (!ok) m.push('Cằm chưa qua xà');
           if (S.swing[1] - S.swing[0] > 0.12) { m.push('Đu người lấy đà'); sc -= 15; }
           return finish(ok, sc, m, now);
         }
       }
-      return { angle: e };
+      return null;
     }
     if (type === 'hang') {
-      const e = Math.min(ang(w[11], w[13], w[15]), ang(w[12], w[14], w[16]));
-      const handsUp = lm[15].y < lm[0].y && lm[16].y < lm[0].y;
-      const active = handsUp && e > 140;
-      if (active && S.lastT) S.hangMs += now - S.lastT;
-      S.lastT = active ? now : 0;
-      S.msg = active ? 'Đang treo' : 'Đưa hai tay lên xà, duỗi thẳng tay';
-      return { hang: active, secs: Math.floor(S.hangMs / 1000) };
+      // Một tay nhìn rõ là đủ; mất dấu dưới 0,8 giây vẫn tính là đang treo để đồng hồ không giật.
+      const up = (s, e, w1) => Math.min(V(s), V(w1)) > 0.4 && lm[w1].y < lm[0].y && ang(w[s], w[e], w[w1]) > 125;
+      if (up(11, 13, 15) || up(12, 14, 16)) S.okAt = now;
+      return hangTick(now);
     }
     return null;
   }

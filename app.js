@@ -196,10 +196,10 @@ function series(p, m) {
   for (const [t, v] of pts) { const s = startOf(t, p).getTime(); const i = keys.findIndex(k => k.getTime() === s); if (i >= 0) vals[i] += +v || 0; }
   return keys.map((k, i) => ({ k, l: lab(k, p), v: vals[i] }));
 }
-function barsHTML(data, unit) {
+function barsHTML(data, unit, cur = data.length - 1) { // cur = cột tô đỏ (kỳ hiện tại), -1 = không có
   const mx = Math.max(1, ...data.map(d => d.v)), dec = unit === 'km' ? 1 : 0;
   return `<div class="bars" role="img" aria-label="Biểu đồ cột">${data.map((d, i) => { const hh = Math.round(d.v / mx * 100);
-    return `<div class="bar ${i === data.length - 1 ? 'cur' : ''}" style="--h:${hh}%" title="${h(d.l)}: ${num(d.v, dec)} ${unit}"><i style="height:${hh}%"></i>${d.v && (data.length <= 8 || i === data.length - 1 || d.v === mx) ? `<span>${num(d.v, dec)}</span>` : ''}</div>`; }).join('')}</div>
+    return `<div class="bar ${i === cur ? 'cur' : ''}" style="--h:${hh}%" title="${h(d.l)}: ${num(d.v, dec)} ${unit}"><i style="height:${hh}%"></i>${d.v && (data.length <= 8 || i === cur || d.v === mx) ? `<span>${num(d.v, dec)}</span>` : ''}</div>`; }).join('')}</div>
    <div class="blab">${data.map((d, i) => `<span>${data.length > 8 && i % 2 && i !== data.length - 1 ? '' : h(d.l)}</span>`).join('')}</div>`;
 }
 function todayReps() { const k = dkey(Date.now()); return D.sessions.filter(s => dkey(s.t) === k && s.type !== 'hang').reduce((a, s) => a + s.reps, 0); }
@@ -216,7 +216,7 @@ function vSum0() {
   <div class="chips" role="group" aria-label="Kỳ">${Object.entries(PER).map(([k, [n]]) => `<button class="chip" data-v="${k}" aria-pressed="${k === p}">${n}</button>`).join('')}</div>
   <div class="card">${barsHTML(data, unit)}</div>
   <div class="chips" role="group" aria-label="Chỉ số" id="metc">${Object.entries(MET).map(([k, [n]]) => `<button class="chip" data-v="${k}" aria-pressed="${k === m}">${n}</button>`).join('')}</div>
-  <h2>Gần đây</h2><div class="hl-list">${recent()}</div><button class="btn wide" data-hist="all" style="margin-top:8px">Xem tất cả và xoá lịch sử</button>${binBtn()}`;
+  <h2>Gần đây</h2><div class="hl-list">${recent()}</div><button class="btn wide" data-hist="sum" style="margin-top:8px">📅 Tổng kết tuần, tháng, quý, năm</button><button class="btn wide" data-hist="all" style="margin-top:8px">Xem tất cả và xoá lịch sử</button>${binBtn()}`;
 }
 function recent() { return histList(histItems().slice(0, 8)) || '<p class="mut">Chưa có buổi tập nào. Bắt đầu ở tab Đếm AI, Gym hoặc Chạy bộ.</p>'; }
 function bSum() { bindHist(); if (hist.open) return; bToday(); bSummary(); bindChips('.chips:not(#metc) .chip', v => { sub.sum = v; render(); }); bindChips('#metc .chip', v => { sub.sumM = v; render(); }); }
@@ -621,7 +621,7 @@ const HT = { pushup: ['Chống đẩy', '#e8361e'], squat: ['Squat', '#2f6fed'],
 const MG = [[/^(Chân|Đùi|Mông|Bắp chân|Cổ chân|Cơ gan bàn chân|Vòm)/i, 'Chân, mông', '#2f6fed'], [/^Ngực/i, 'Ngực', '#e8361e'], [/^(Lưng|Xô)/i, 'Lưng, xô', '#1f9d57'], [/^(Vai|Cầu vai|Chóp xoay|Cơ quanh bả vai|Cơ răng)/i, 'Vai', '#e0a100'], [/^(Tay|Cẳng tay)/i, 'Tay', '#e0408a'], [/^(Bụng|Core|Lườn)/i, 'Bụng, core', '#12a5b8'], [/./, 'Khác', '#7d8590']];
 const mgOf = id => { const m = EX.find(x => x[0] === id)?.[3] || '-'; return MG.find(g => g[0].test(m)); };
 function mgLegend() { const s = new Set(D.gym.slice(-8).flatMap(g => g.ex.map(e => mgOf(e.id)))); return s.size ? `<div class="leg">${MG.filter(g => s.has(g)).map(g => `<span><i class="dot" style="--c:${g[2]}"></i>${g[1]}</span>`).join('')}</div>` : ''; }
-const hist = { open: false, bin: false, f: '', sel: null, n: 40 };
+const hist = { open: false, bin: false, view: 'log', f: '', sel: null, n: 40, p: 'week', off: 0, by: 'min', ty: '' };
 const hKey = x => x.id || 't' + x.t;
 const SRC = { sessions: () => D.sessions, gym: () => D.gym, runs: () => D.runs, home: () => D.home.log };
 // Buổi tại nhà tự ghi thêm rep vào phần đếm; tìm buổi gốc của dòng đó (bản cũ chưa có hid thì so thời điểm lưu)
@@ -642,31 +642,115 @@ function histBody() {
       const li = Object.entries(bx).filter(([id]) => HM.HX[id]).map(([id, r]) => { const top = HB[id]?.r === r; any = any || top; return `<li>${h(HM.HX[id].n)}: <b class="hl">${r.reps ? r.reps + ' rep' : fmtDur(r.secs)}</b>${top ? ' <span class="tag r">🏆 Kỷ lục</span>' : ''}</li>`; }).join('');
       return [any, `<b>${h(x.name)}</b> <span class="sm">· ${fmtDur(x.dur)}${x.rate ? ' · ' + HM.RATE[x.rate][0] : ''}</span>${li ? `<ul class="sm">${li}</ul>` : ''}`]; } };
 }
-function histList(items) {
-  const B = histBody(), sel = hist.open ? hist.sel : null;
-  return items.map(i => { const [top, body] = B[i.k](i.x), [n, c] = HT[i.ty];
-    return `<div class="hr ${top ? 'best' : ''}" style="--c:${c}">${sel ? `<input type="checkbox" data-hsel="${h(i.key)}" ${sel.has(i.key) ? 'checked' : ''} aria-label="Chọn">` : ''}<div class="grow">${i.k === 'gym' || i.k === 'home' || i.k === 'runs' ? `<span class="sm" style="font-weight:700">${n} · </span>` : ''}${body}<div class="sm mut">${h(fmtT(i.t))}</div></div>${sel ? '' : `<button class="ib del" data-hdel="${h(i.key)}" aria-label="Xoá mục này">${ICON.bin}</button>`}</div>`; }).join('');
+// Vạch ngăn giữa các ngày: thứ, ngày/tháng/năm và tổng của ngày đó
+const WD = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+const dmy = t => { const d = new Date(t); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`; };
+const hhmm = t => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const itMin = i => (i.k === 'runs' ? i.x.sec : i.x.dur || 0) / 60;
+const minTxt = m => m > 0 && m < 1 ? 'dưới 1 phút' : `${num(m)} phút`;
+function dayHead(t, its) {
+  const k = dkey(t), y = new Date(); y.setDate(y.getDate() - 1);
+  const near = k === dkey(Date.now()) ? 'Hôm nay' : k === dkey(y) ? 'Hôm qua' : '', m = its ? its.reduce((a, i) => a + itMin(i), 0) : 0;
+  return `<h3 class="dayh"><span>${near ? `<span class="tag r">${near}</span>` : ''}${WD[new Date(t).getDay()]}, ${dmy(t)}</span>${its ? `<span class="sm mut">${its.length} lần${m ? ' · ' + minTxt(m) : ''}</span>` : ''}</h3>`;
+}
+// all = danh sách đầy đủ (chưa cắt bớt) để cộng tổng từng ngày; không có thì vạch ngăn chỉ ghi ngày
+function histList(items, all) {
+  const B = histBody(), sel = hist.open ? hist.sel : null, G = {}; let day = '';
+  (all || []).forEach(i => (G[dkey(i.t)] = G[dkey(i.t)] || []).push(i));
+  return items.map(i => { const k = dkey(i.t), head = k !== day ? dayHead(i.t, G[k]) : ''; day = k; return head + row(i); }).join('');
+  function row(i) { const [top, body] = B[i.k](i.x), [n, c] = HT[i.ty];
+    return `<div class="hr ${top ? 'best' : ''}" style="--c:${c}">${sel ? `<input type="checkbox" data-hsel="${h(i.key)}" ${sel.has(i.key) ? 'checked' : ''} aria-label="Chọn">` : ''}<div class="grow">${i.k === 'gym' || i.k === 'home' || i.k === 'runs' ? `<span class="sm" style="font-weight:700">${n} · </span>` : ''}${body}<div class="sm mut">Lúc ${hhmm(i.t)}</div></div>${sel ? '' : `<button class="ib del" data-hdel="${h(i.key)}" aria-label="Xoá mục này">${ICON.bin}</button>`}</div>`; }
 }
 const histBlock = (items, f) => items.length ? `<div class="hl-list">${histList(items)}</div><button class="btn wide" data-hist="${f}" style="margin-top:8px">Xem tất cả và xoá lịch sử</button>` : '<div class="card"><p class="mut">Chưa có.</p></div>';
 const histShown = () => histItems().filter(i => !hist.f || i.ty === hist.f);
+const histTabs = () => `<div class="seg two" role="group" aria-label="Cách xem lịch sử" style="margin:10px 0"><button data-hv="log" aria-pressed="${hist.view === 'log'}">Theo ngày</button><button data-hv="sum" aria-pressed="${hist.view === 'sum'}">Tổng kết</button></div>`;
+// ---------- Tổng kết lịch sử theo tuần / tháng / quý / năm, so giữa các bộ môn ----------
+const PSUM = { week: 'tuần', month: 'tháng', quarter: 'quý', year: 'năm' };
+const cap = t => t[0].toUpperCase() + t.slice(1);
+function perName(a, p) {
+  const e = stepBack(a, p, -1); e.setDate(e.getDate() - 1); const rng = `${dmy(a)} – ${dmy(e)}`, y = a.getFullYear();
+  return p === 'week' ? ['Tuần ' + rng.replace('/' + y + ' –', e.getFullYear() === y ? ' –' : '/' + y + ' –'), ''] : p === 'month' ? [`Tháng ${a.getMonth() + 1}/${y}`, rng] : p === 'quarter' ? [`Quý ${Math.floor(a.getMonth() / 3) + 1}/${y}`, rng] : [`Năm ${y}`, rng];
+}
+// Các cột bên trong một kỳ: tuần → 7 ngày, tháng → các tuần (cắt theo tháng), quý/năm → các tháng
+function perCols(a, b, p) {
+  const out = []; let d = new Date(a);
+  while (d < b) {
+    const s = new Date(d); let l;
+    if (p === 'week') { d = stepBack(d, 'day', -1); l = s.getDay() ? 'T' + (s.getDay() + 1) : 'CN'; }
+    else if (p === 'month') { d = stepBack(startOf(d, 'week'), 'week', -1); if (d > b) d = new Date(b); const e = stepBack(d, 'day', 1); l = s.getDate() === e.getDate() ? `${s.getDate()}` : `${s.getDate()}–${e.getDate()}`; }
+    else { d = stepBack(d, 'month', -1); l = 'T' + (s.getMonth() + 1); }
+    out.push({ a: +s, b: +d, l });
+  }
+  return out;
+}
+// Số liệu từng bộ môn trong [a, b). Buổi tại nhà đếm 1 lần ở "Tại nhà"; số rep của nó cộng thêm vào bài tương ứng.
+function sportStats(a, b) {
+  const O = {}, get = ty => O[ty] = O[ty] || { n: 0, min: 0, main: 0, best: 0, homeReps: 0, sets: 0, sec: 0 };
+  for (const i of histItems()) { if (i.t < a || i.t >= b) continue; const o = get(i.ty), x = i.x; o.n++; o.min += itMin(i);
+    if (i.k === 'runs') { o.main += +x.km || 0; o.sec += +x.sec || 0; o.best = Math.max(o.best, +x.km || 0); }
+    if (i.k === 'gym') x.ex.forEach(e => e.sets.filter(s => s.d).forEach(s => { o.sets++; o.main += (+s.w || 0) * (+s.r || 0); }));
+    if (i.k === 'home') o.main += (x.dur || 0) / 60; }
+  for (const s of D.sessions) { if (s.t < a || s.t >= b) continue; const o = get(s.type), v = s.type === 'hang' ? s.secs || 0 : s.reps || 0;
+    o.main += v; o.best = Math.max(o.best, sessVal(s)); if (parentHome(s)) o.homeReps += v; }
+  return O;
+}
+const mainTxt = (ty, o) => ty === 'gym' ? (o.main ? `${num(o.main)} kg` : `${o.sets} set`) : ty === 'run' ? `${num(o.main, 1)} km` : ty === 'hang' ? fmtDur(o.main) : ty === 'home' ? minTxt(o.main) : `${num(o.main)} rep`;
+function sportNote(ty, o) {
+  const a = []; if (o.n) a.push(`${o.n} lần`);
+  if (ty === 'gym' && o.main) a.push(`${o.sets} set`);
+  if (ty === 'run' && o.main) a.push(`trung bình ${pace(o.sec, o.main)}`, `xa nhất ${num(o.best, 1)} km`);
+  if (ty === 'hang' && o.best) a.push(`lâu nhất ${fmtDur(o.best)}`);
+  if (EXERCISES[ty] && ty !== 'hang' && o.best) a.push(`nhiều nhất ${o.best} rep`);
+  if (o.homeReps) a.push(`gồm ${num(o.homeReps)} rep tập tại nhà`);
+  return a.join(' · ');
+}
+function vHistSum() {
+  const p = hist.p, pn = PSUM[p], a = stepBack(startOf(Date.now(), p), p, hist.off), b = stepBack(a, p, -1), pa = stepBack(a, p, 1);
+  const all = histItems(), its = all.filter(i => i.t >= a && i.t < b), prev = all.filter(i => i.t >= pa && i.t < a), S = sportStats(a, b), Q = sportStats(pa, a);
+  const older = all.some(i => i.t < a), [name, rng] = perName(a, p), byMin = hist.by === 'min';
+  const tys = Object.keys(HT).filter(k => S[k] || Q[k]); if (hist.ty && !S[hist.ty]?.n) hist.ty = '';
+  const val = k => S[k] ? (byMin ? S[k].min : S[k].n) : 0, vt = v => byMin ? minTxt(v) : `${num(v)} lần`;
+  const act = tys.filter(k => S[k]?.n).sort((x, y) => val(y) - val(x)), mx = Math.max(1e-9, ...act.map(val)), sum = act.reduce((x, k) => x + val(k), 0);
+  const days = x => new Set(x.map(i => dkey(i.t))).size, mins = x => x.reduce((c, i) => c + itMin(i), 0);
+  const tile = (k, v, w) => `<div class="kt"><span class="k">${k}</span><b>${v}</b><span class="t">${cap(pn)} trước: ${w}</span></div>`;
+  const cols = perCols(a, b, p), f = its.filter(i => !hist.ty || i.ty === hist.ty), now = Date.now();
+  const data = cols.map(c => ({ l: c.l, v: f.filter(i => i.t >= c.a && i.t < c.b).reduce((x, i) => x + (byMin ? itMin(i) : 1), 0) }));
+  return `<h1>Lịch sử tập</h1><button class="btn" id="hback">← Quay lại</button>${histTabs()}
+   <div class="seg four" role="group" aria-label="Kỳ tổng kết">${Object.entries(PSUM).map(([k, n]) => `<button data-hp="${k}" aria-pressed="${k === p}">${cap(n)}</button>`).join('')}</div>
+   <div class="pnav"><button class="ib" id="hprev" aria-label="${cap(pn)} trước" ${older ? '' : 'disabled'}>‹</button><div aria-live="polite">${hist.off ? '' : `<span class="tag r">${cap(pn)} này</span><br>`}<b>${name}</b>${rng ? `<br><span class="sm mut">${rng}</span>` : ''}</div><button class="ib" id="hnext" aria-label="${cap(pn)} sau" ${hist.off ? '' : 'disabled'}>›</button></div>
+   ${its.length || prev.length ? `<div class="ktiles three">${tile('Ngày tập', days(its), days(prev))}${tile('Số lần', its.length, prev.length)}${tile('Phút', num(mins(its)), num(mins(prev)))}</div>` : ''}
+   ${act.length ? `<h2>So giữa các bộ môn</h2>
+   <div class="chips" id="hby" role="group" aria-label="So theo"><button class="chip" data-v="min" aria-pressed="${byMin}">Theo số phút</button><button class="chip" data-v="n" aria-pressed="${!byMin}">Theo số lần</button></div>
+   <div class="card cmp">${act.map(k => `<div style="--c:${HT[k][1]}"><div class="l"><b>${HT[k][0]}</b><span>${vt(val(k))}${sum ? ` · ${Math.round(val(k) / sum * 100)}%` : ''}</span></div><div class="tr"><i style="width:${val(k) / mx * 100}%"></i></div></div>`).join('')}</div>
+   <h2>${{ week: 'Từng ngày', month: 'Từng tuần' }[p] || 'Từng tháng'} trong ${pn}</h2>
+   <div class="chips" id="hty" role="group" aria-label="Bộ môn trên biểu đồ"><button class="chip" data-v="" aria-pressed="${!hist.ty}">Tất cả</button>${act.map(k => `<button class="chip" data-v="${k}" aria-pressed="${hist.ty === k}"><i class="dot" style="--c:${HT[k][1]}"></i>${HT[k][0]}</button>`).join('')}</div>
+   <div class="card"><p class="sm mut" style="margin:0">${byMin ? 'Số phút' : 'Số lần'} · ${hist.ty ? HT[hist.ty][0] : 'tất cả bộ môn'}</p>${barsHTML(data, byMin ? 'phút' : 'lần', cols.findIndex(c => now >= c.a && now < c.b))}</div>` : `<div class="card"><p class="mut">Không có buổi tập nào trong ${pn} này.</p></div>`}
+   ${tys.length ? `<h2>Chi tiết từng bộ môn</h2><div class="hl-list">${tys.map(k => { const o = S[k], q = Q[k], nt = o && sportNote(k, o);
+     return `<div class="hr" style="--c:${HT[k][1]}"><div class="grow"><div class="spl"><b>${HT[k][0]}</b><b class="hl">${o ? mainTxt(k, o) : 'Chưa tập'}</b></div>${nt ? `<div class="sm">${nt}</div>` : ''}<div class="sm mut">${cap(pn)} trước: ${q ? mainTxt(k, q) : 'không tập'}</div></div></div>`; }).join('')}</div>` : ''}`;
+}
 function vHist() {
+  if (hist.view === 'sum') return vHistSum();
   const all = histItems(), cnt = {}; all.forEach(i => cnt[i.ty] = (cnt[i.ty] || 0) + 1); if (hist.f && !cnt[hist.f]) hist.f = '';
   const its = histShown(), S = hist.sel;
-  return `<h1>Lịch sử tập</h1><button class="btn" id="hback">← Quay lại</button>${binBtn()}
+  return `<h1>Lịch sử tập</h1><button class="btn" id="hback">← Quay lại</button>${histTabs()}${binBtn()}
    <div class="chips" id="hf" role="group" aria-label="Lọc theo loại bài" style="margin:10px 0"><button class="chip" data-v="" aria-pressed="${!hist.f}">Tất cả ${all.length}</button>${Object.entries(HT).filter(([k]) => cnt[k]).map(([k, [n, c]]) => `<button class="chip" data-v="${k}" aria-pressed="${hist.f === k}"><i class="dot" style="--c:${c}"></i>${n} ${cnt[k]}</button>`).join('')}</div>
    ${its.length ? `<div class="row" style="margin-bottom:10px">${S ? '<button class="btn grow" id="hall">Chọn hết</button><button class="btn grow" id="hcancel">Thôi</button>' : '<button class="btn grow" id="hpick">Chọn nhiều mục để xoá</button>'}</div>` : ''}
-   <div class="hl-list">${histList(its.slice(0, hist.n)) || '<p class="mut">Chưa có buổi tập nào.</p>'}</div>
+   <div class="hl-list">${histList(its.slice(0, hist.n), its) || '<p class="mut">Chưa có buổi tập nào.</p>'}</div>
    ${its.length > hist.n ? `<button class="btn wide" id="hmore" style="margin-top:8px">Xem thêm (${its.length - hist.n})</button>` : ''}
    ${S ? `<div class="selbar"><button class="btn pri wide" id="hdels" ${S.size ? '' : 'disabled'}>Xoá ${S.size} mục đã chọn</button></div>` : ''}`;
 }
 function bindHist() {
   app.querySelectorAll('[data-bin]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.open = hist.bin = true; hist.sel = null; hist.n = 40; tab = 'sum'; history.replaceState(null, '', '#sum'); render(); window.scrollTo(0, 0); });
   if (hist.open && hist.bin && tab === 'sum') return bBin();
-  app.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.open = true; hist.bin = false; hist.f = b.dataset.hist === 'all' ? '' : b.dataset.hist; hist.sel = null; hist.n = 40; tab = 'sum'; history.replaceState(null, '', '#sum'); render(); window.scrollTo(0, 0); });
+  app.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.open = true; hist.bin = false; hist.view = b.dataset.hist === 'sum' ? 'sum' : 'log'; hist.off = 0; hist.f = ['all', 'sum'].includes(b.dataset.hist) ? '' : b.dataset.hist; hist.sel = null; hist.n = 40; tab = 'sum'; history.replaceState(null, '', '#sum'); render(); window.scrollTo(0, 0); });
   app.querySelectorAll('[data-hdel]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); delHist([b.dataset.hdel]); });
   if (!hist.open || tab !== 'sum') return;
   const on = (q, f) => { const e = $(q); if (e) e.onclick = f; };
   on('#hback', () => { hist.open = false; render(); window.scrollTo(0, 0); });
+  app.querySelectorAll('[data-hv]').forEach(b => b.onclick = () => { hist.view = b.dataset.hv; hist.sel = null; render(); window.scrollTo(0, 0); });
+  app.querySelectorAll('[data-hp]').forEach(b => b.onclick = () => { hist.p = b.dataset.hp; hist.off = 0; render(); });
+  on('#hprev', () => { hist.off++; render(); }); on('#hnext', () => { hist.off--; render(); });
+  bindChips('#hby .chip', v => { hist.by = v; render(); }); bindChips('#hty .chip', v => { hist.ty = v; render(); });
   bindChips('#hf .chip', v => { hist.f = v; if (hist.sel) hist.sel = new Set(); hist.n = 40; render(); });
   on('#hpick', () => { hist.sel = new Set(); render(); }); on('#hcancel', () => { hist.sel = null; render(); });
   on('#hall', () => { hist.sel = new Set(histShown().map(i => i.key)); render(); }); on('#hmore', () => { hist.n += 40; render(); });

@@ -20,7 +20,11 @@ public final class BreathLink {
     private static final String[] LOGS = {"du-lieu/buoi.txt", "may/LongBrightSide/bam-gio/tho4thi/buoi-di.txt", "thien/so.txt", "du-lieu/nin-vui.txt"};
     private static final String[] KEYS = {"wim", "box", "med", "hold"};
 
+    private static volatile String next = "";
+
     private BreathLink() { }
+
+    static String takeNext() { String n = next; next = ""; return n; }
 
     static boolean available() {
         try { Class.forName(SCREEN, false, BreathLink.class.getClassLoader()); return true; } catch (Throwable t) { return false; }
@@ -60,5 +64,9 @@ public final class BreathLink {
         private final Activity a;
         Back(Activity a) { this.a = a; }
         @JavascriptInterface public void ve() { a.runOnUiThread(a::finish); }
+        /** Tệp tiếng này đã có trong máy chưa */
+        @JavascriptInterface public boolean co(String tep) { return SoundStore.has(a, tep); }
+        /** Về I-KHOE và mở Kho tiếng */
+        @JavascriptInterface public void kho() { next = "kho"; ve(); }
     }
 }

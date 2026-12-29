@@ -25,7 +25,7 @@ public final class Sound {
 
     /** Toàn bộ mẫu 16 bit của một tệp .pcm */
     public static short[] pcm(Context c, String name) throws IOException {
-        byte[] b = raw(c.getAssets(), name);
+        init(c); byte[] b = raw(c.getAssets(), name);
         if (Flac.is(b)) return new Flac(b).samples();
         short[] s = new short[b.length / 2];
         for (int i = 0; i < s.length; i++) s[i] = (short) (b[2 * i] & 255 | b[2 * i + 1] << 8);
@@ -40,6 +40,10 @@ public final class Sound {
 
     /** MediaPlayer cần tệp thật: giải nén một lần vào bộ nhớ đệm. */
     public static AssetFileDescriptor openFd(AssetManager a, String name) throws IOException {
+        if (name.startsWith("thien/")) {
+            File k = SoundStore.file(context(), name);
+            return k.isFile() ? new AssetFileDescriptor(ParcelFileDescriptor.open(k, ParcelFileDescriptor.MODE_READ_ONLY), 0, k.length()) : a.openFd(name);
+        }
         if (!name.endsWith(".wav")) return a.openFd(name);
         byte[] b = raw(a, name);
         if (!Flac.is(b)) return a.openFd(name);
@@ -63,7 +67,8 @@ public final class Sound {
     }
 
     private static byte[] raw(AssetManager a, String name) throws IOException {
-        try (InputStream in = a.open(name)) {
+        File k = name.endsWith(".pcm") ? SoundStore.file(context(), name) : null;
+        try (InputStream in = k != null && k.isFile() ? new java.io.FileInputStream(k) : a.open(name)) {
             ByteArrayOutputStream o = new ByteArrayOutputStream(Math.max(1024, in.available())); byte[] b = new byte[65536]; int n;
             while ((n = in.read(b)) > 0) o.write(b, 0, n);
             return o.toByteArray();

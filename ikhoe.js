@@ -159,8 +159,16 @@ export function create(c) {
     }
     if (n) D.acts.sort((a, b) => a.t - b.t); if (n) c.save(); return n;
   }
+  /* ---------- Kho tiếng: bài thiền có lời dẫn thêm sau, để tệp cài đặt nhỏ ---------- */
+  let KT = null, ktMsg = '', ktOn = false;
+  async function ktLoad() { try { KT = await c.N.sounds(); } catch { KT = { goi: [], xi: false }; } if (c.tab() === 'kho') c.render(); }
+  async function ktRun(f, wait) {
+    if (ktOn) return; ktOn = true; ktMsg = wait; c.render();
+    try { const { n } = await c.N[f](); ktMsg = n < 0 ? '' : n ? 'Đã thêm xong.' : 'Không có tệp tiếng mới trong đó. Hãy chọn tệp tải từ trang tải I-KHOE, hoặc tệp Xi.apk.'; } catch (e) { ktMsg = e.message || 'Chưa thêm được, hãy thử lại.'; }
+    ktOn = false; await ktLoad();
+  }
   let busy = false;
-  async function sync() { if (!c.N || !c.D() || busy) return; busy = true; try { const r = await c.N.breathLogs(), was = xi; xi = !!r.available; const n = c.D() ? merge(parseXi(r)) : 0; if ((n || was !== xi) && ['nha', 'hom', 'tho'].includes(c.tab())) c.render(); } catch { } busy = false; }
+  async function sync() { if (!c.N || !c.D() || busy) return; busy = true; try { const r = await c.N.breathLogs(), was = xi; xi = !!r.available; if (r.next && has(r.next) && c.tab() !== r.next) c.go(r.next); const n = c.D() ? merge(parseXi(r)) : 0; if ((n || was !== xi) && ['nha', 'hom', 'tho'].includes(c.tab())) c.render(); } catch { } busy = false; }
   function openXi(k) { const O = [...opens(), { p: c.pid(), t: Date.now() }].slice(-300); try { localStorage.setItem(OPENS, JSON.stringify(O)); } catch { } c.N.openBreath({ screen: XI[k] }).catch(e => c.toast(e.message)); }
 
   /* ---------- Âm thanh ---------- */
@@ -193,13 +201,21 @@ export function create(c) {
     tho() {
       return `<div class="grid">${xi
         ? tile('g-wim', 'te', art('wim'), 'Wim Hof', 'Có giọng dẫn') + tile('g-box', 'tb', art('box'), 'Thở 4 thì', 'Có giọng dẫn') + tile('npp', 'td', art('npp'), 'Thiền nằm', 'Nguyễn Phi Hùng dẫn', 'data-xi') + tile('sun', 'te', art('sun'), 'Ánh sáng', 'Chủ đề, ghi âm', 'data-xi')
-        : tile('g-box', 'tb', art('box'), 'Thở 4 thì', BR.box.s) + tile('g-wim', 'te', art('wim'), 'Wim Hof', BR.wim.s)}${tile('g-reso', 'tc', art('reso'), BR.reso.n, BR.reso.s)}${tile('g-belly', xi ? 'tb' : 'td', art('belly'), BR.belly.n, BR.belly.s)}${tile('g-med', xi ? 'td' : 'tb', art('med'), 'Thiền', BR.med.s)}${xi ? tile('hold', 'tc', art('hang'), 'Nín thở vui', 'Bấm giờ, kỷ lục', 'data-xi') : ''}${tile('kt', 'tf', art('book'), 'Hướng dẫn', 'Tập đúng kỹ thuật')}${xi ? tile('tkt', 'tf', art('chart'), 'Thống kê thở', 'Lịch tập, kỷ lục') : ''}</div>`;
+        : tile('g-box', 'tb', art('box'), 'Thở 4 thì', BR.box.s) + tile('g-wim', 'te', art('wim'), 'Wim Hof', BR.wim.s)}${tile('g-reso', 'tc', art('reso'), BR.reso.n, BR.reso.s)}${tile('g-belly', xi ? 'tb' : 'td', art('belly'), BR.belly.n, BR.belly.s)}${tile('g-med', xi ? 'td' : 'tb', art('med'), 'Thiền', BR.med.s)}${xi ? tile('hold', 'tc', art('hang'), 'Nín thở vui', 'Bấm giờ, kỷ lục', 'data-xi') : ''}${tile('kt', 'tf', art('book'), 'Hướng dẫn', 'Tập đúng kỹ thuật')}${xi ? tile('kho', 'tf', art('npp'), 'Kho tiếng', 'Thêm bài thiền') : ''}${xi ? tile('tkt', 'tf', art('chart'), 'Thống kê thở', 'Lịch tập, kỷ lục') : ''}</div>`;
     },
     tkt() {
       const D = c.D(), k7 = Date.now() - 7 * 864e5, S = (a, t0) => { const x = D.acts.filter(y => y.a === a && y.t >= t0); return [x.length, x.reduce((s, y) => s + (y.dur || 0) / 60, 0)]; };
       const hold = Math.max(0, ...D.acts.filter(x => x.k === 'hold').map(x => x.dur)), row = (n, [k, m]) => `<div class="kt"><span class="k">${n}</span><b>${nf(m)}</b><span class="t">phút, ${k} lần</span></div>`;
       return `<div class="ktiles">${row('Thở, 7 ngày', S('breath', k7))}${row('Thiền, 7 ngày', S('med', k7))}${row('Thở, từ trước tới nay', S('breath', 0))}${row('Thiền, từ trước tới nay', S('med', 0))}</div>${hold ? `<p class="mut">Nín thở vui lâu nhất: <b>${mmss(hold)}</b></p>` : ''}
 <h2>Thống kê từng bài</h2>${[['thongke', 'Wim Hof', 'wim', 'te'], ['tk4', 'Thở 4 thì', 'box', 'tb'], ['tkthien', 'Thiền Nguyễn Phi Hùng', 'npp', 'td']].map(([m, n, k, l]) => `<button class="lk" data-xm="${m}">${icon(k, l)}<div><b>${n}</b><small>Lịch tập, kỷ lục</small></div><span class="go">${ico('back')}</span></button>`).join('')}`;
+    },
+    kho() {
+      if (!KT) { ktLoad(); return '<p class="mut">Đang xem kho…</p>'; }
+      const L = KT.goi, left = L.filter(p => !p.co), dis = ktOn ? 'disabled' : '';
+      return `<section class="tip g"><p>${left.length ? 'Hai bài thiền có lời dẫn được để riêng cho tệp cài đặt nhẹ. Thêm một lần ở đây là nghe được mãi, chất lượng giữ nguyên.' : 'Máy đã có đủ bài thiền.'}</p></section>
+${ktMsg ? `<p class="note" role="status" style="margin-top:12px">${esc(ktMsg)}</p>` : ''}
+${left.length ? `${KT.xi ? `<button class="btn pri wide" id="ktXi" style="margin-top:14px" ${dis}>Lấy hết từ app Xi trên máy</button><p class="mut sm">Không cần tải gì thêm. Lấy xong có thể gỡ app Xi.</p>` : ''}<button class="btn ${KT.xi ? 'soft' : 'pri'} wide" id="ktPick" style="margin-top:10px" ${dis}>Chọn tệp đã tải</button><p class="mut sm">Chọn được nhiều tệp một lúc: các tệp .zip ở trang tải I-KHOE, hoặc tệp Xi.apk nếu còn trong máy.</p>` : ''}
+<h2>Trong kho</h2>${L.map(p => `<div class="lk">${icon(p.loai === 'thien' ? 'npp' : 'wim', p.loai === 'thien' ? 'td' : 'te')}<div><b>${esc(p.ten)}</b><small>${p.co ? 'Đã có' : p.daCo ? `Mới có ${p.daCo} trên ${p.soPhan} phần` : `Chưa có, ${nf(p.mb)} MB`}</small></div><span>${p.co ? ico('ok') : ''}</span></div>`).join('')}`;
     },
     kt() { return Object.entries(BR).map(([k, b]) => `<button class="lk" data-go="h-${k}">${icon(k, 't' + b.c)}<div><b>${b.n}</b><small>${b.en}</small></div><span class="go">${ico('back')}</span></button>`).join('') + `<h2>Hiện hướng dẫn trước khi tập</h2>${Object.entries(BR).map(([k, b]) => `<label class="sw"><input type="checkbox" data-show="${k}" ${IK().skip[k] ? '' : 'checked'}>${b.n}</label>`).join('')}`; },
     vd() { return `<div class="grid">${[['push', 'Khuôn mặt, tự điền'], ['pull', 'AI đếm, tự điền'], ['hang', 'AI bấm giờ, tự điền']].map(([k, s]) => tile(k, ACT[k][2], art(k), ACT[k][0], s, 'data-act')).join('')}${tile('gym', 'tc', art('gym'), 'Gym', 'Giáo án, set, kỷ lục')}${tile('cardio', 'te', art('cardio'), 'Cardio', 'Nhảy dây, đạp xe', 'data-act')}${tile('home', 'td', art('home'), 'Tại nhà', 'Không cần dụng cụ')}${tile('run', 'tc', art('run'), 'Chạy bộ', 'Đo đường bằng GPS')}${tile('walk', 'td', art('walk'), 'Đi bộ', 'Vận động nhẹ', 'data-act')}${tile('stretch', 'te', art('stretch'), 'Giãn cơ', 'Thả lỏng sau tập', 'data-act')}</div>`; } };
@@ -290,7 +306,7 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
   }
 
   /* ---------- Gắn nút ---------- */
-  const TITLE = { hom: ['Hôm nay', () => date()], tho: ['Thở', () => 'Chọn một bài để bắt đầu'], vd: ['Vận động', () => 'Chọn môn để tập hoặc ghi lại'], kt: ['Hướng dẫn', () => 'Mở lại lúc nào cũng được'], tkt: ['Thống kê thở', () => ''] };
+  const TITLE = { hom: ['Hôm nay', () => date()], tho: ['Thở', () => 'Chọn một bài để bắt đầu'], vd: ['Vận động', () => 'Chọn môn để tập hoặc ghi lại'], kt: ['Hướng dẫn', () => 'Mở lại lúc nào cũng được'], tkt: ['Thống kê thở', () => ''], kho: ['Kho tiếng', () => 'Bài thiền có lời dẫn'] };
   const split = t => { const [m, k] = t.split('-'); return ['g', 'h', 'p'].includes(m) && BR[k] ? [m, k] : [t, '']; };
   const has = t => !!V[t] || !!split(t)[1];
   /** Bài đã chọn "bỏ qua hướng dẫn" thì vào thẳng. Trả tên màn cần mở, hoặc '' nếu đã mở bộ bài có tiếng dẫn. */
@@ -306,6 +322,7 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
     $$('[data-goal]').forEach(b => b.onclick = () => { const g = S.goals[b.dataset.goal]; entry(g.a, { g, v: Math.max(g.a === 'run' ? .5 : 1, Math.round((g.v - done(g)) * 10) / 10) }); });
     $$('[data-f]').forEach(b => b.onclick = () => { hf = b.dataset.f; c.render(); }); $$('[data-show]').forEach(b => b.onchange = () => { S.skip[b.dataset.show] = !b.checked; c.save(); });
     on('#newGoal', () => goalForm()); const sk = $('#skip'); if (sk) sk.onchange = () => { S.skip[k] = sk.checked; c.save(); };
+    on('#ktXi', () => ktRun('soundsFromXi', 'Đang chép tiếng từ app Xi…')); on('#ktPick', () => ktRun('soundsPick', 'Đang chờ bạn chọn tệp, chọn xong app sẽ chép vào…'));
     on('#toSet', () => start(k)); on('#mute', () => { S.snd = !S.snd; c.save(); $('#mute').innerHTML = ico(S.snd ? 'on' : 'off'); });
     if (m !== 'p') return;
     $$('[data-o]').forEach(b => b.onclick = () => { const [i, v] = b.dataset.o.split(','); (S.opt[k] = S.opt[k] || {})[i] = +v; R.o = opt(k); c.save(); $$('[data-o]').forEach(x => { const [j, w] = x.dataset.o.split(','); x.setAttribute('aria-pressed', R.o[j] === +w); }); });

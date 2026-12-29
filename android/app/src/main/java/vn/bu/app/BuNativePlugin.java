@@ -2,6 +2,7 @@ package vn.bu.app;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -18,10 +19,13 @@ import android.util.Base64;
 import android.view.WindowManager;
 
 
+import androidx.activity.result.ActivityResult;
+
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
@@ -121,9 +125,45 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
     public void breathLogs(PluginCall call) {
         JSObject r = new JSObject();
         boolean ok = BreathLink.available();
-        r.put("available", ok);
+        r.put("available", ok); r.put("next", BreathLink.takeNext());
         if (ok) for (String[] kv : BreathLink.logs(getContext())) r.put(kv[0], kv[1]);
         call.resolve(r);
+    }
+
+    // ---------- Kho tiếng ----------
+    @PluginMethod
+    public void sounds(PluginCall call) {
+        try { call.resolve(JSObject.fromJSONObject(SoundStore.state(getContext()))); } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    @PluginMethod
+    public void soundsFromXi(PluginCall call) {
+        new Thread(() -> { try { call.resolve(new JSObject().put("n", SoundStore.fromXi(getContext()))); } catch (Exception e) { call.reject(e.getMessage()); } }, "tieng").start();
+    }
+
+    @PluginMethod
+    public void soundsPick(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        startActivityForResult(call, i, "soundsPicked");
+    }
+
+    @ActivityCallback
+    private void soundsPicked(PluginCall call, ActivityResult res) {
+        if (call == null) return;
+        Intent d = res.getData(); java.util.List<Uri> u = new java.util.ArrayList<>();
+        if (res.getResultCode() == android.app.Activity.RESULT_OK && d != null) {
+            if (d.getClipData() != null) for (int k = 0; k < d.getClipData().getItemCount(); k++) u.add(d.getClipData().getItemAt(k).getUri());
+            else if (d.getData() != null) u.add(d.getData());
+        }
+        if (u.isEmpty()) { call.resolve(new JSObject().put("n", -1)); return; }
+        notifyListeners("soundsBusy", new JSObject());
+        new Thread(() -> {
+            int n = 0;
+            try {
+                for (Uri x : u) try (java.io.InputStream in = getContext().getContentResolver().openInputStream(x)) { n += SoundStore.fromZip(getContext(), in); }
+                call.resolve(new JSObject().put("n", n));
+            } catch (Exception e) { call.reject(e.getMessage()); }
+        }, "tieng").start();
     }
 
     // ---------- Cảm biến tiệm cận ----------

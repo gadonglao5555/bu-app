@@ -125,12 +125,12 @@ object HealthLink {
             for (s in pages(hc, ExerciseSessionRecord::class, TimeRangeFilter.between(from.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()))) {
                 val v = JSObject(); v.put("id", s.metadata.id); v.put("t", s.startTime.toEpochMilli()); v.put("sec", Duration.between(s.startTime, s.endTime).seconds)
                 v.put("type", ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[s.exerciseType] ?: "other"); s.title?.let { v.put("title", it) }
-                if (m2.isNotEmpty() && s.endTime > s.startTime) {
+                if (m2.isNotEmpty() && s.endTime > s.startTime) try { // hụt số phụ của một buổi thì vẫn giữ buổi đó và mọi số liệu khác
                     val a = hc.aggregate(AggregateRequest(m2, TimeRangeFilter.between(s.startTime, s.endTime), setOf(s.metadata.dataOrigin)))
                     a[DistanceRecord.DISTANCE_TOTAL]?.let { v.put("km", it.inKilometers) }
                     a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.let { v.put("kcal", it.inKilocalories) }
                     a[HeartRateRecord.BPM_AVG]?.let { v.put("hr", it) }; a[HeartRateRecord.BPM_MIN]?.let { v.put("hrMin", it) }; a[HeartRateRecord.BPM_MAX]?.let { v.put("hrMax", it) }
-                }
+                } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
                 ex.put(v); src += s.metadata.dataOrigin.packageName
             }
         }

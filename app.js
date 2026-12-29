@@ -1,11 +1,12 @@
 import * as V from './store.js';
 import { EX, exName, PROGRAMS, NOTES40 } from './data.js';
 import * as P from './pose.js';
-import { N, isNative, LN } from './native.js';
+import { N, isNative, LN, ready } from './native.js';
 import * as PL from './plan.js';
 import * as HM from './home.js';
 import * as VC from './voice.js';
 import * as F from './face.js';
+import * as IKH from './ikhoe.js';
 const { loadPose, makeCounter, detect, draw, EXERCISES } = P;
 {
 const $ = s => document.querySelector(s);
@@ -36,11 +37,11 @@ const DEF = () => ({ v: 2, trash: [], settings: { voice: true, sayRep: true, say
     sens: 3, aiSens: 3, distSrc: 'auto', distV: 2, gemKey: '', gemModel: '', profile: { age: 40, weight: 70, height: 170, sex: 'Nam' } },
   goals: { reps: 100, gymWeek: 3, kmWeek: 15, weight: 68, remind: '18:30' },
   goal: { type: 'gain', act: 1.375, target: 0, targetBF: 0, waist: 0, neck: 0, hip: 0 }, food: [], ai: {}, home: { ch: null, log: [], qadj: 1 }, foodAI: [], meals: [], notes: [],
-  sessions: [], gym: [], runs: [], body: [], pr: {}, prog: { id: 'ss', day: 0, tm: { squat: 80, bench: 60, dead: 100, ohp: 40 }, week: 1 }, cur: null });
+  sessions: [], gym: [], runs: [], acts: [], body: [], pr: {}, prog: { id: 'ss', day: 0, tm: { squat: 80, bench: 60, dead: 100, ohp: 40 }, week: 1 }, cur: null });
 const merge = d => { const b = DEF(); d = d || {}; if (d.settings && d.settings.distV !== 2) { d.settings.distSrc = 'auto'; d.settings.distV = 2; } // 2026-12-27: mặc định mới là đo khoảng cách khuôn mặt
   return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}), profile: { ...b.settings.profile, ...((d.settings || {}).profile || {}) }, remind: { ...b.settings.remind, ...((d.settings || {}).remind || {}) } }, home: { ...b.home, ...(d.home || {}) },
   goals: { ...b.goals, ...(d.goals || {}) }, goal: { ...b.goal, ...(d.goal || {}) }, prog: { ...b.prog, ...(d.prog || {}) } }; };
-let D = null, PID = null, tab = 'sum', sub = { sum: 'day', sumM: 'reps', gym: 'log', home: 'main' }, saveT = 0;
+let D = null, PID = null, tab = 'nha', sub = { sum: 'day', sumM: 'reps', gym: 'log', home: 'main', food: 'food' }, saveT = 0;
 const save = () => { clearTimeout(saveT); const id = PID, d = D; saveT = setTimeout(() => V.saveProfile(id, d), 300); };
 const saveNow = () => { clearTimeout(saveT); return V.saveProfile(PID, D); };
 const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.append(t); setTimeout(() => t.remove(), 2600); };
@@ -92,7 +93,7 @@ function beep(f = 880, ms = 180) { try { actx = actx || new AudioContext(); cons
 const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
 
 // ---------- Hồ sơ người tập (không PIN, mở là dùng) ----------
-const COLORS = ['#e8361e', '#1f7a5c', '#2f5fd0', '#a3489c', '#c77d00', '#4a5560'];
+const COLORS = ['#12704a', '#c4476a', '#2f5fd0', '#a3489c', '#c77d00', '#4a5560'];
 async function lockScreen() {
   if (await V.hasLegacy()) return legacyScreen();
   const ix = await V.getIndex();
@@ -105,7 +106,7 @@ async function openProfile(id) {
   stopCam(); const ix = await V.getIndex(); ix.last = id; await V.setIndex(ix);
   PID = id; D = merge(await V.loadProfile(id)); start();
 }
-function boxScreen(inner) { app.innerHTML = `<div class="lock"><div class="box"><div class="logo">S<b>KHOE</b></div>${inner}</div></div>`; }
+function boxScreen(inner) { app.innerHTML = `<div class="lock"><div class="box"><div class="logo">I-KHOE</div>${inner}</div></div>`; }
 async function pickProfile() {
   const ix = await V.getIndex();
   boxScreen(`<p class="mut">Ai đang tập?</p><div class="list">${ix.profiles.map(p => `<button class="btn wide" style="margin-top:8px;justify-content:flex-start;gap:10px" data-pid="${p.id}"><span class="av" style="background:${h(p.color)}">${h((p.name || '?')[0].toUpperCase())}</span>${h(p.name)}${p.id === PID ? ' <span class="tag">đang dùng</span>' : ''}</button>`).join('')}</div>
@@ -132,7 +133,7 @@ async function newProfile(seed) {
 async function legacyScreen() {
   boxScreen(`<p>Bản mới không còn dùng mã PIN. Nhập PIN cũ <b>một lần</b> để chuyển dữ liệu cũ sang hồ sơ mới.</p>
     <form id="lf"><input id="pin" class="pin" type="password" inputmode="numeric" required aria-label="Mã PIN cũ" placeholder="PIN cũ"><button class="btn pri wide" style="margin-top:12px">Chuyển dữ liệu</button></form>
-    <p id="pe" class="sm" style="color:var(--red);min-height:22px"></p><button class="btn wide" id="ldrop">Bỏ dữ liệu cũ, bắt đầu mới</button>`);
+    <p id="pe" class="sm" style="color:var(--dan);min-height:22px"></p><button class="btn wide" id="ldrop">Bỏ dữ liệu cũ, bắt đầu mới</button>`);
   $('#lf').onsubmit = async e => { e.preventDefault(); $('#pe').textContent = 'Đang xử lý…';
     try { const old = await V.openLegacy($('#pin').value); const id = uid();
       await V.saveProfile(id, merge(old)); const ix = await V.getIndex(); ix.profiles.push({ id, name: 'Tôi', color: COLORS[0] }); await V.setIndex(ix);
@@ -144,30 +145,79 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) rvSto
 
 // ---------- Khung ----------
 let PNAME = '', PCOL = COLORS[0];
-const TABS = ['sum', 'home', 'ai', 'gym', 'run', 'body', 'note', 'set'];
-async function start() { const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0]; tab = location.hash.slice(1) || 'sum'; if (!TABS.includes(tab)) tab = 'sum'; render(); remindLoop(); initNotify(); devInfo(); useVoice(); }
+// Mỗi màn một địa chỉ (#tên). nv là chồng màn đã mở: mở màn đã có trong chồng thì lùi về đúng chỗ đó,
+// nên nút Quay lại của máy và nút trên góc trái luôn cho cùng kết quả.
+const TABS = ['sum', 'lich', 'bin', 'home', 'ai', 'gym', 'run', 'body', 'food', 'note', 'set'];
+const TITLES = { sum: 'Thống kê', set: 'Cài đặt' };
+const isTab = t => TABS.includes(t) || K.has(t);
+let nv = ['nha'];
+function go(t, quiet) {
+  if (t.startsWith('g-')) { t = K.route(t); if (!t) return; }
+  if (!isTab(t)) t = 'nha';
+  if (t !== tab) {
+    leave(t); const i = nv.lastIndexOf(t); tab = t;
+    if (i >= 0) { const n = i - nv.length + 1; nv.length = i + 1; if (n) { history.go(n); if (quiet) return; } }
+    else { nv.push(t); history.pushState({ i: nv.length - 1 }, '', '#' + t); }
+  }
+  if (!quiet) { render(); window.scrollTo(0, 0); }
+}
+function goBack() {
+  if (tab === 'set' && rv.open) { rvClose(); return render(); }
+  if (tab === 'home' && sub.home === 'lib') { sub.home = 'main'; return render(); }
+  if (tab === 'note' && noteEd) { noteEd = null; return render(); }
+  if (nv.length > 1) history.back(); else go('nha');
+}
+// Nút Back của Android (MainActivity.java gọi): trả về 'x' nghĩa là đang ở màn chính, cất app xuống nền
+window.ikBack = () => {
+  const d = [...document.querySelectorAll('.dlg')].pop(); if (d) { d.remove(); return ''; }
+  if (!D || tab === 'nha') return 'x';
+  goBack(); return '';
+};
+// Dọn việc đang chạy của màn cũ trước khi sang màn t
+function leave(t) {
+  document.querySelectorAll('.dlg').forEach(d => d.remove());
+  if (t !== 'ai') stopCam();
+  if (t !== 'set' && rv.open) rvClose();
+  if (t !== 'home' && hp.on) stopPlayer();
+  if (t !== 'note') noteEd = null;
+  if (t !== 'lich') hist.sel = null;
+  K.stop();
+}
+const K = IKH.create({ D: () => D, pid: () => PID, tab: () => tab, h, uid, dkey, save, toast, go, render: () => render(), app, items: () => histItems(), histList: (a, b) => histList(a, b), streak: () => streak(), chal: () => chalRow(), get N() { return N; }, wake: on => wake(on),
+  count: type => { if (cam.on) return; cam.type = type; if (type === 'pushup' && cam.mode === 'ai') cam.mode = 'dist'; go('ai'); } });
+async function start() {
+  const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0];
+  const t = location.hash.slice(1); nv = ['nha']; tab = 'nha'; history.replaceState({ i: 0 }, '', '#nha');
+  if (t !== 'nha' && isTab(t) && !/^[gp]-/.test(t)) go(t, true);
+  render(); remindLoop(); initNotify(); devInfo(); useVoice(); K.sync();
+}
 function shell(inner) {
-  const T = [['sum', 'Hôm nay'], ['home', 'Tại nhà'], ['ai', 'Đếm AI'], ['gym', 'Gym'], ['run', 'Chạy bộ'], ['body', 'Cơ thể'], ['note', 'Ghi chú']];
-  return `<header class="top"><div class="logo">S<b>KHOE</b></div><div class="sp"></div>
-   <button class="ib" data-go="set" aria-label="Cài đặt">${ICON.gear}</button><button class="ib" id="pfBtn" aria-label="Đổi người tập"><span class="av" style="background:${h(PCOL)}">${h((PNAME || '?')[0].toUpperCase())}</span></button></header>
-   <main id="main">${inner}</main>
-   <nav class="tabs">${T.map(([k, n]) => `<button data-go="${k}" ${tab === k ? 'aria-current="page"' : ''}>${ICON[k]}<span>${n}</span></button>`).join('')}</nav>
-   <div id="restBox"></div>`;
+  let title = TITLES[tab] || '', sub2 = '', right = '';
+  if (K.has(tab)) [title, sub2, right] = K.head(tab);
+  else inner = inner.replace(/^\s*<h1[^>]*>([\s\S]*?)<\/h1>/, (_, t) => { title = t; return ''; });
+  const top = tab === 'nha' ? `<div class="grow"><div class="logo">I-KHOE</div><p class="sm mut">${K.hello()}${PNAME ? ', ' + h(PNAME) : ''}<br>${K.date()}</p></div>
+   <button class="ib" id="pfBtn" aria-label="Đổi người tập"><span class="av" style="background:${h(PCOL)}">${h((PNAME || '?')[0].toUpperCase())}</span></button><button class="ib" data-go="set" aria-label="Cài đặt">${K.ico('gear')}</button>`
+    : `<button class="ib" id="bk" aria-label="Quay lại">${K.ico('back')}</button><div class="grow"><h1>${title}</h1>${sub2 ? `<p class="sm mut">${sub2}</p>` : ''}</div>${right}`;
+  return `<header class="top">${top}</header><main id="main">${inner}</main><div id="restBox"></div>`;
 }
 function render() {
   if (!D) return lockScreen();
-  if (tab !== 'ai') stopCam();
-  if (tab !== 'set' && rv.open) rvClose();
-  if (tab !== 'sum') hist.open = false;
-  if (tab !== 'home' && hp.on) stopPlayer();
-  const V2 = { sum: vSum, home: vHome, ai: vAI, gym: vGym, run: vRun, body: vBody, note: vNote, set: vSet }[tab];
+  hist.open = tab === 'lich' || tab === 'bin'; hist.bin = tab === 'bin'; K.stop();
+  const V2 = { sum: vSum, lich: vHist, bin: vBin, home: vHome, ai: vAI, gym: vGym, run: vRun, body: vBody, food: vFoodTab, note: vNote, set: vSet }[tab] || (() => K.view(tab));
   app.innerHTML = shell(V2());
-  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { tab = b.dataset.go; hist.open = false; if (rv.open) rvClose(); history.replaceState(null, '', '#' + tab); render(); window.scrollTo(0, 0); });
-  $('#pfBtn').onclick = async () => { if (rv.open) rvClose(); await saveNow(); stopCam(); pickProfile(); };
-  ({ sum: bSum, home: bHome, ai: bAI, gym: bGym, run: bRun, body: bBody, note: bNote, set: bSet })[tab]?.();
+  app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  const bk = $('#bk'); if (bk) bk.onclick = goBack;
+  const pf = $('#pfBtn'); if (pf) pf.onclick = async () => { await saveNow(); pickProfile(); };
+  if (K.has(tab)) { K.bind(tab); bindHist(); bToday(); }
+  else ({ sum: bSum, lich: bindHist, bin: bindHist, home: bHome, ai: bAI, gym: bGym, run: bRun, body: bBody, food: bFoodTab, note: bNote, set: bSet })[tab]?.();
   restUI();
 }
-window.addEventListener('hashchange', () => { if (!D) return; const t = location.hash.slice(1); if (t && t !== tab && TABS.includes(t)) { tab = t; render(); } });
+window.addEventListener('popstate', e => {
+  if (!D) return; let i = e.state?.i; const t = location.hash.slice(1);
+  if (i == null || nv[i] !== t) { if (!isTab(t)) return; if (i == null) i = nv.length; nv = [...nv.slice(0, i), t]; }
+  nv.length = i + 1; if (t === tab) return; leave(t); tab = t; render(); window.scrollTo(0, 0);
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D) K.sync(); });
 const bindChips = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b.dataset.v));
 
 // ---------- Tổng kết ----------
@@ -186,8 +236,11 @@ const MET = {
   vol: ['Khối lượng gym', 'kg', () => D.gym.map(g => [g.t, g.ex.reduce((a, e) => a + e.sets.filter(s => s.d).reduce((b, s) => b + (+s.w || 0) * (+s.r || 0), 0), 0)])],
   km: ['Quãng đường chạy', 'km', () => D.runs.map(r => [r.t, r.km])],
   hang: ['Thời gian treo xà', 'giây', () => D.sessions.filter(s => s.type === 'hang').map(s => [s.t, s.secs])],
-  min: ['Phút vận động', 'phút', () => [...D.runs.map(r => [r.t, r.sec / 60]), ...D.gym.map(g => [g.t, (g.dur || 0) / 60]), ...D.sessions.map(s => [s.t, (s.dur || 0) / 60]), ...D.home.log.map(x => [x.t, (x.dur || 0) / 60])]],
+  min: ['Phút vận động', 'phút', () => [...D.runs.map(r => [r.t, r.sec / 60]), ...D.gym.map(g => [g.t, (g.dur || 0) / 60]), ...D.sessions.map(s => [s.t, (s.dur || 0) / 60]), ...D.home.log.map(x => [x.t, (x.dur || 0) / 60]), ...D.acts.filter(IKH.isMove).map(x => [x.t, (x.dur || 0) / 60])]],
+  calm: ['Phút thở và thiền', 'phút', () => D.acts.filter(x => x.a === 'breath' || x.a === 'med').map(x => [x.t, (x.dur || 0) / 60])],
 };
+// Mọi buổi vận động (không tính thở, thiền): dùng cho chuỗi ngày và nhắc tập
+const moves = () => [...D.sessions, ...D.gym, ...D.runs, ...D.home.log, ...D.acts.filter(IKH.isMove)];
 const lab = (d, p) => p === 'day' ? `${d.getDate()}` : p === 'week' ? `${d.getDate()}/${d.getMonth() + 1}` : p === 'month' ? `T${d.getMonth() + 1}` : p === 'quarter' ? `Q${Math.floor(d.getMonth() / 3) + 1}/${String(d.getFullYear()).slice(2)}` : String(d.getFullYear());
 function series(p, m) {
   const n = PER[p][1], cur = startOf(Date.now(), p), keys = [];
@@ -203,9 +256,9 @@ function barsHTML(data, unit, cur = data.length - 1) { // cur = cột tô đỏ 
    <div class="blab">${data.map((d, i) => `<span>${data.length > 8 && i % 2 && i !== data.length - 1 ? '' : h(d.l)}</span>`).join('')}</div>`;
 }
 function todayReps() { const k = dkey(Date.now()); return D.sessions.filter(s => dkey(s.t) === k && s.type !== 'hang').reduce((a, s) => a + s.reps, 0); }
-function streak() { const days = new Set([...D.sessions, ...D.gym, ...D.runs, ...D.home.log].map(x => dkey(x.t))); let n = 0, d = new Date(); if (!days.has(dkey(d))) d.setDate(d.getDate() - 1); while (days.has(dkey(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
+function streak() { const days = new Set(moves().map(x => dkey(x.t))); let n = 0, d = new Date(); if (!days.has(dkey(d))) d.setDate(d.getDate() - 1); while (days.has(dkey(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
 function weekCount(arr, f = () => 1) { const s = startOf(Date.now(), 'week').getTime(); return arr.filter(x => x.t >= s).reduce((a, x) => a + f(x), 0); }
-function vSum() { return hist.open ? (hist.bin ? vBin() : vHist()) : todayCard() + summaryCard() + vSum0(); }
+function vSum() { return todayCard() + summaryCard() + vSum0(); }
 function vSum0() {
   const p = sub.sum, m = sub.sumM, data = series(p, m), [mn, unit] = MET[m], tot = data.reduce((a, d) => a + d.v, 0);
   const tr = todayReps(), g = D.goals, gw = weekCount(D.gym), kw = weekCount(D.runs, r => r.km);
@@ -218,8 +271,8 @@ function vSum0() {
   <div class="chips" role="group" aria-label="Chỉ số" id="metc">${Object.entries(MET).map(([k, [n]]) => `<button class="chip" data-v="${k}" aria-pressed="${k === m}">${n}</button>`).join('')}</div>
   <h2>Gần đây</h2><div class="hl-list">${recent()}</div><button class="btn wide" data-hist="sum" style="margin-top:8px">📅 Tổng kết tuần, tháng, quý, năm</button><button class="btn wide" data-hist="all" style="margin-top:8px">Xem tất cả và xoá lịch sử</button>${binBtn()}`;
 }
-function recent() { return histList(histItems().slice(0, 8)) || '<p class="mut">Chưa có buổi tập nào. Bắt đầu ở tab Đếm AI, Gym hoặc Chạy bộ.</p>'; }
-function bSum() { bindHist(); if (hist.open) return; bToday(); bSummary(); bindChips('.chips:not(#metc) .chip', v => { sub.sum = v; render(); }); bindChips('#metc .chip', v => { sub.sumM = v; render(); }); }
+function recent() { return histList(histItems().slice(0, 8)) || '<p class="mut">Chưa có buổi tập nào. Bắt đầu ở ô Vận động.</p>'; }
+function bSum() { bindHist(); bToday(); bSummary(); bindChips('.chips:not(#metc) .chip', v => { sub.sum = v; render(); }); bindChips('#metc .chip', v => { sub.sumM = v; render(); }); }
 
 // ---------- Tổng hợp hằng ngày (chạy trên máy) và Phân tích sâu (Gemini, tuỳ chọn) ----------
 const dayAgo = n => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d.getTime(); };
@@ -236,7 +289,7 @@ function insights() {
   const lastG = D.gym.slice(-1)[0]; if (lastG) { const d = Math.floor((now - lastG.t) / 864e5); if (d >= 4) add('tap', `Đã ${d} ngày chưa tập gym. Buổi tới nên giảm tạ khoảng 10% để vào lại nhịp.`); else if (d === 0) add('tap', 'Hôm nay đã tập gym: nhớ ăn đủ đạm và ngủ 7–9 giờ để cơ hồi phục.'); }
   const r = planNow(), f = sumFood(foodDay());
   if (r && !r.teen && f.kcal) add('an', `Ăn uống hôm nay: ${num(f.kcal)}/${num(r.kcal)} kcal, ${num(f.p)}/${num(r.protein)} g đạm${f.p < r.protein * 0.8 ? ' — còn thiếu đạm' : ''}.`);
-  else if (r && !r.teen && D.goal.type !== 'keep') add('an', 'Chưa ghi ăn uống hôm nay. Ghi lại ở Gym → Ăn uống để biết đã đủ calo và đạm chưa.');
+  else if (r && !r.teen && D.goal.type !== 'keep') add('an', 'Chưa ghi ăn uống hôm nay. Ghi lại ở ô Dinh dưỡng để biết đã đủ calo và đạm chưa.');
   const ws = D.body.filter(x => x.w && x.t >= dayAgo(28)).sort((x, y) => x.t - y.t);
   if (ws.length >= 3) { const wk = (ws[ws.length - 1].w - ws[0].w) / Math.max(1, (ws[ws.length - 1].t - ws[0].t) / 6048e5);
     let note = ''; if (r && !r.teen && r.rate[0]) { const lo = Math.min(...r.rate), hi = Math.max(...r.rate); note = wk < lo ? (D.goal.type === 'gain' ? ' — chậm hơn mục tiêu, thêm khoảng 150 kcal/ngày' : ' — giảm nhanh hơn khuyến nghị, nên ăn thêm một chút') : wk > hi ? (D.goal.type === 'gain' ? ' — nhanh hơn mục tiêu, bớt khoảng 150 kcal/ngày để hạn chế tích mỡ' : ' — chậm hơn mục tiêu, kiểm tra lại lượng ăn') : ' — đúng tốc độ mục tiêu'; }
@@ -298,22 +351,22 @@ async function gemini(prompt, o = {}) {
 }
 // Hỏi đồng ý một lần trước khi gửi dữ liệu tóm tắt tới Gemini
 function withAIConsent(fn) {
-  if (!D.settings.gemKey) { tab = 'set'; history.replaceState(null, '', '#set'); render(); toast('Thêm khoá API Gemini trong Cài đặt trước'); return; }
+  if (!D.settings.gemKey) { go('set'); toast('Thêm khoá API Gemini trong Cài đặt trước'); return; }
   if (D.ai?.ok) return fn();
   confirmDlg('Gửi số liệu tóm tắt (không có tên, ảnh, vị trí) tới Google Gemini để phân tích? Ở gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm.', () => { D.ai = { ...(D.ai || {}), ok: true }; save(); fn(); });
 }
 async function deepAnalyze() {
-  const s = D.settings, out = $('#aiOut'); if (!s.gemKey) { tab = 'set'; render(); toast('Thêm khoá API Gemini trong Cài đặt trước'); return; }
+  const s = D.settings, out = $('#aiOut'); if (!s.gemKey) { go('set'); toast('Thêm khoá API Gemini trong Cài đặt trước'); return; }
   out.innerHTML = '<p class="sm mut">⏳ AI đang đọc số liệu… (thường 3–10 giây)</p>';
   const teen = D.settings.profile.age < 18;
-  const prompt = `Bạn là huấn luyện viên thể hình và dinh dưỡng có chuyên môn, nói tiếng Việt thân thiện, ngắn gọn. Dưới đây là số liệu tập luyện ẩn danh 14 ngày của một người dùng app SKHOE (JSON).
+  const prompt = `Bạn là huấn luyện viên thể hình và dinh dưỡng có chuyên môn, nói tiếng Việt thân thiện, ngắn gọn. Dưới đây là số liệu tập luyện ẩn danh 14 ngày của một người dùng app I-KHOE (JSON).
 Hãy: 1) Nhận xét xu hướng (tập, ăn, cân nặng) so với mục tiêu. 2) Chỉ ra 2–3 điểm tốt và 2–3 điểm cần sửa, có số liệu. 3) Đề xuất cụ thể cho 7 ngày tới (buổi tập, tạ/rep, ăn uống). 4) Cảnh báo an toàn nếu thấy dấu hiệu quá sức.
 Không chẩn đoán bệnh; khuyên đi khám khi có đau hoặc dấu hiệu bất thường.${teen ? ' Người dùng dưới 18 tuổi: không khuyên ăn kiêng hay thâm hụt calo, ưu tiên kỹ thuật và an toàn, có người lớn giám sát.' : ''} Nếu thiếu dữ liệu thì nói rõ. Dùng gạch đầu dòng, tối đa 250 từ.
 Dữ liệu: ${JSON.stringify(aiPayload())}`;
   try {
     const text = await gemini(prompt, { onText: t => { out.innerHTML = `<p class="sm mut">Đang viết…</p><div class="sm ai-out">${mdLite(t)}</div>`; } });
     D.ai = { ...(D.ai || {}), t: Date.now(), text, model: s.gemModel }; save(); showAI();
-  } catch (e) { out.innerHTML = `<p class="sm" style="color:var(--red)">Không phân tích được: ${h(e.message)}</p>`; }
+  } catch (e) { out.innerHTML = `<p class="sm" style="color:var(--dan)">Không phân tích được: ${h(e.message)}</p>`; }
 }
 const mdLite = t => h(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*[\*\-]\s+/gm, '• ');
 function showAI() { const o = $('#aiOut'); if (o && D.ai?.text) o.innerHTML = `<p class="sm mut">Phân tích lúc ${h(fmtT(D.ai.t))}${D.ai.model ? ' · ' + h(D.ai.model) : ''}</p><div class="sm ai-out">${mdLite(D.ai.text)}</div>`; }
@@ -357,7 +410,7 @@ function vAI() {
   const modes = cam.type === 'pushup' ? `<div class="chips" id="modc" role="group" aria-label="Cách đếm" style="margin-top:8px">${[['dist', 'Khoảng cách tới mặt'], ['touch', 'Chạm cằm vào màn hình'], ['ai', 'AI chấm kỹ thuật']].map(([k, n]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.mode}">${n}</button>`).join('')}</div>` : '';
   if (simple) return `<h1>Đếm chống đẩy</h1>${exChips()}${modes}${vSimple()}${aiHistory()}`;
   return `<h1>${cam.type === 'pushup' ? 'Chống đẩy — AI phân tích kỹ thuật' : 'Đếm rep bằng AI'}</h1>
-  ${exChips()}${modes}<div class="stage" id="stage"><video id="vid" playsinline muted></video><canvas id="cv"></canvas>
+  ${exChips()}${modes}<div class="stage" id="stage"><video poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" id="vid" playsinline muted></video><canvas id="cv"></canvas>
    <div class="hud"><div class="t"><span id="hs"></span><span id="hb"></span></div><div class="n" id="hn"></div><div class="m" id="hm"></div><div class="sm" id="hd" style="padding:0 12px 8px;opacity:.85;text-align:center"></div></div>
    <div class="ph" id="ph"><div><p style="font-weight:600;color:#fff">${h(e.n)}</p><p class="sm">${h(e.tip)}</p></div></div></div>
   <div class="row"><button class="btn pri grow" id="go">Bắt đầu bằng camera trước</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>${voiceChips(cam.type === 'hang' ? 'saySec' : 'sayRep')}
@@ -373,7 +426,7 @@ function exChips() { return `<div class="chips" id="exc" role="group" aria-label
 function aiHistory() { return `<h2>Lịch sử</h2><p class="sm mut">Mỗi loại bài một màu nền. 🏆 = lần tốt nhất từ trước tới nay của bài đó (nhiều rep nhất, hoặc treo lâu nhất).</p>${histBlock(histItems(['sessions']).slice(0, 10), 'all')}`; }
 // Lần tốt nhất của mỗi bài đếm rep: giá trị = set tốt nhất (buổi tại nhà) hoặc số rep cả lượt; treo xà = số giây. Hoà thì giữ lần đạt đầu tiên.
 const sessVal = s => s.type === 'hang' ? (s.secs || 0) : (s.best || s.reps || 0);
-function bestSessIds() { const o = {}, v = {}; D.sessions.forEach(s => { const x = sessVal(s); if (x > 0 && x > (v[s.type] || 0)) { v[s.type] = x; o[s.type] = s.id; } }); return o; }
+function bestSessIds() { const o = {}, v = {}; D.sessions.forEach(s => { if (s.src === 'hand') return; const x = sessVal(s); if (x > 0 && x > (v[s.type] || 0)) { v[s.type] = x; o[s.type] = s.id; } }); return o; }
 // Gym: set tốt nhất = 1RM ước tính cao nhất (Epley); bài không tạ thì nhiều rep nhất
 const setScore = st => { const w = +st.w || 0, r = +st.r || 0; return !r ? 0 : w ? w * (1 + r / 30) : r / 1000; };
 const setTxt = st => (+st.w ? `${num(st.w, 1)} kg × ${st.r}` : `${st.r} rep`);
@@ -386,7 +439,7 @@ function vSimple() {
     : face ? 'đặt điện thoại dưới sàn, <b>trước mặt</b>, màn hình hướng về mặt: nằm ngửa ngay dưới mặt, hoặc dựng nghiêng cách tay chống khoảng 20–40 cm. Khi tay duỗi thẳng, camera trước phải <b>thấy cả khuôn mặt</b>. Giữ yên khoảng 1 giây cho tới khi có tiếng báo rồi mới tập: <b>mặt đi xuống, dừng, đi lên = 1 rep</b>.'
     : 'đặt điện thoại <b>nằm ngửa dưới sàn, ngay dưới mặt</b>, màn hình hướng lên, <b>mép trên</b> (loa thoại, camera, cảm biến) quay về phía ngực. Khi hạ người, đầu và ngực che máy, máy đo độ tối hoặc độ gần để đếm. Cần phòng có đèn.';
   return `<div class="card sm" style="margin-top:10px"><b>Cách đặt máy:</b> ${how}</div>
-  <div class="stage" id="stage" style="aspect-ratio:auto;height:52vh;background:#0c0d0d"><video id="vid" class="mir" playsinline muted style="object-fit:cover;opacity:${face ? '.55' : '0'}"></video>
+  <div class="stage" id="stage" style="aspect-ratio:auto;height:52vh;background:#0c0d0d"><video poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" id="vid" class="mir" playsinline muted style="object-fit:cover;opacity:${face ? '.55' : '0'}"></video>
    <div class="hud" style="grid-template-rows:auto 1fr auto"><div class="t"><span id="hs">${face ? 'Khoảng cách tới mặt' : dist ? 'Khoảng cách' : 'Chạm để đếm'}</span><span id="hb"></span></div><div class="n" id="hn">0</div>
    <div style="padding:0 16px 16px">${dist ? '<canvas id="spark" style="position:static;width:100%;height:60px;display:block;margin-bottom:6px" aria-hidden="true"></canvas><div class="meter" style="height:16px;background:#fff3"><i id="hmeter" style="width:0%;background:#fff"></i></div>' : ''}<div class="m" id="hm" style="padding:8px 0 0"></div></div></div>
    <button id="tz" aria-label="Chạm để đếm" style="position:absolute;inset:0;opacity:0;${dist ? 'display:none' : ''}"></button></div>
@@ -414,7 +467,7 @@ async function openCam(w, h2, fps) {
     try { return await navigator.mediaDevices.getUserMedia({ video, audio: false }); } catch (e) { err = e; if (e.name === 'NotAllowedError' || e.name === 'NotFoundError') break; } }
   throw err;
 }
-const camErr = e => e.name === 'NotAllowedError' ? (inFrame ? 'Khung xem trước chặn camera.' : 'App chưa được phép dùng camera. Mở cài đặt của điện thoại, vào mục quyền của SKHOE và cho phép Máy ảnh.') : e.name === 'NotReadableError' ? 'Camera đang bị ứng dụng khác dùng. Đóng ứng dụng đó rồi thử lại.' : `Không mở được camera (${e.name}: ${e.message}).`;
+const camErr = e => e.name === 'NotAllowedError' ? (inFrame ? 'Khung xem trước chặn camera.' : 'App chưa được phép dùng camera. Mở cài đặt của điện thoại, vào mục quyền của I-KHOE và cho phép Máy ảnh.') : e.name === 'NotReadableError' ? 'Camera đang bị ứng dụng khác dùng. Đóng ứng dụng đó rồi thử lại.' : `Không mở được camera (${e.name}: ${e.message}).`;
 function camFail(e) { const st = $('#st'), go = $('#go'), sp = $('#stop'); if (st) st.textContent = camErr(e); toast('Không mở được camera'); if (go) go.disabled = false; if (sp) sp.disabled = true; wake(false); }
 // Đo khoảng cách bằng khuôn mặt. Trả về false nếu máy không chạy được bộ nhận diện (khi đó dùng cách đo độ che sáng).
 async function startFace(tok) {
@@ -616,28 +669,29 @@ function finishCam(keep) {
 }
 
 // ---------- Lịch sử: màu theo loại bài, xem tất cả, xoá và hoàn tác ----------
-const HT = { pushup: ['Chống đẩy', '#e8361e'], squat: ['Squat', '#2f6fed'], situp: ['Gập bụng', '#e0a100'], pullup: ['Hít xà', '#1f9d57'], hang: ['Treo xà', '#12a5b8'], gym: ['Gym', '#7c4dff'], run: ['Chạy bộ', '#e0408a'], home: ['Tại nhà', '#94683a'] };
+const HT = { pushup: ['Chống đẩy', '#12704a'], squat: ['Squat', '#2f6fed'], situp: ['Gập bụng', '#e0a100'], pullup: ['Hít xà', '#1f9d57'], hang: ['Treo xà', '#12a5b8'], gym: ['Gym', '#7c4dff'], run: ['Chạy bộ', '#e0408a'], home: ['Tại nhà', '#94683a'], walk: ['Đi bộ', '#5f9e2f'], stretch: ['Giãn cơ', '#d08a5a'], cardio: ['Cardio', '#d6455f'], breath: ['Thở', '#f08aa0'], med: ['Thiền', '#a3489c'], other: ['Việc khác', '#7d8590'] };
 // Trong buổi gym: mỗi bài một màu theo nhóm cơ chính (từ đầu tiên của cột nhóm cơ trong thư viện)
-const MG = [[/^(Chân|Đùi|Mông|Bắp chân|Cổ chân|Cơ gan bàn chân|Vòm)/i, 'Chân, mông', '#2f6fed'], [/^Ngực/i, 'Ngực', '#e8361e'], [/^(Lưng|Xô)/i, 'Lưng, xô', '#1f9d57'], [/^(Vai|Cầu vai|Chóp xoay|Cơ quanh bả vai|Cơ răng)/i, 'Vai', '#e0a100'], [/^(Tay|Cẳng tay)/i, 'Tay', '#e0408a'], [/^(Bụng|Core|Lườn)/i, 'Bụng, core', '#12a5b8'], [/./, 'Khác', '#7d8590']];
+const MG = [[/^(Chân|Đùi|Mông|Bắp chân|Cổ chân|Cơ gan bàn chân|Vòm)/i, 'Chân, mông', '#2f6fed'], [/^Ngực/i, 'Ngực', '#d6455f'], [/^(Lưng|Xô)/i, 'Lưng, xô', '#1f9d57'], [/^(Vai|Cầu vai|Chóp xoay|Cơ quanh bả vai|Cơ răng)/i, 'Vai', '#e0a100'], [/^(Tay|Cẳng tay)/i, 'Tay', '#e0408a'], [/^(Bụng|Core|Lườn)/i, 'Bụng, core', '#12a5b8'], [/./, 'Khác', '#7d8590']];
 const mgOf = id => { const m = EX.find(x => x[0] === id)?.[3] || '-'; return MG.find(g => g[0].test(m)); };
 function mgLegend() { const s = new Set(D.gym.slice(-8).flatMap(g => g.ex.map(e => mgOf(e.id)))); return s.size ? `<div class="leg">${MG.filter(g => s.has(g)).map(g => `<span><i class="dot" style="--c:${g[2]}"></i>${g[1]}</span>`).join('')}</div>` : ''; }
 const hist = { open: false, bin: false, view: 'log', f: '', sel: null, n: 40, p: 'week', off: 0, by: 'min', ty: '' };
 const hKey = x => x.id || 't' + x.t;
-const SRC = { sessions: () => D.sessions, gym: () => D.gym, runs: () => D.runs, home: () => D.home.log };
+const SRC = { sessions: () => D.sessions, gym: () => D.gym, runs: () => D.runs, home: () => D.home.log, acts: () => D.acts };
 // Buổi tại nhà tự ghi thêm rep vào phần đếm; tìm buổi gốc của dòng đó (bản cũ chưa có hid thì so thời điểm lưu)
 const parentHome = s => s.src !== 'home' ? null : D.home.log.find(x => s.hid ? x.id === s.hid : Math.abs(x.t - s.t) < 1500) || null;
 function histItems(kinds = Object.keys(SRC)) {
   const all = kinds.length > 1;
-  return kinds.flatMap(k => SRC[k]().filter(x => !(all && k === 'sessions' && parentHome(x))).map(x => ({ k, x, t: x.t, key: k + ':' + hKey(x), ty: k === 'sessions' ? x.type : k === 'runs' ? 'run' : k }))).sort((a, b) => b.t - a.t);
+  return kinds.flatMap(k => SRC[k]().filter(x => !(all && k === 'sessions' && parentHome(x))).map(x => ({ k, x, t: x.t, key: k + ':' + hKey(x), ty: k === 'sessions' ? x.type : k === 'runs' ? 'run' : k === 'acts' ? x.a : k }))).sort((a, b) => b.t - a.t);
 }
 function histBody() {
   const B = bestSessIds(), A = gymBestAll(), HB = {}; D.home.log.forEach(x => x.items.forEach(r => { const v = itVal(r); if (v > (HB[r.ex]?.v || 0)) HB[r.ex] = { v, r }; }));
   return { sessions(s) { const top = B[s.type] === s.id;
-      return [top, `<b>${h(EXERCISES[s.type].n)}</b>${top ? ' <span class="tag r">🏆 Tốt nhất</span>' : ''}<br><span class="sm">${s.type === 'hang' ? `Treo <b class="hl">${fmtDur(s.secs)}</b>` : `<b class="hl">${s.reps} rep</b>${s.src === 'home' && s.best ? ` · set tốt nhất <b class="hl">${s.best} rep</b>` : ''}${s.bad ? ' · ' + s.bad + ' rep lỗi' : ''}${s.score != null ? ' · điểm ' + s.score : ''}${s.src === 'dist' ? ' · đếm khoảng cách' : s.src === 'touch' ? ' · chạm màn hình' : s.src === 'home' ? ' · tập tại nhà' : ''}`}${Object.entries(s.faults || {}).map(([k, v]) => ` · ${h(k)} ×${v}`).join('')}</span>`]; },
+      return [top, `<b>${h(EXERCISES[s.type].n)}</b>${top ? ' <span class="tag r">🏆 Tốt nhất</span>' : ''}<br><span class="sm">${s.type === 'hang' ? `Treo <b class="hl">${fmtDur(s.secs)}</b>` : `<b class="hl">${s.reps} rep</b>${s.src === 'home' && s.best ? ` · set tốt nhất <b class="hl">${s.best} rep</b>` : ''}${s.bad ? ' · ' + s.bad + ' rep lỗi' : ''}${s.score != null ? ' · điểm ' + s.score : ''}${s.src === 'dist' ? ' · đếm khoảng cách' : s.src === 'touch' ? ' · chạm màn hình' : s.src === 'home' ? ' · tập tại nhà' : ''}`}${s.src === 'hand' ? ' · tự điền' : ''}${Object.entries(s.faults || {}).map(([k, v]) => ` · ${h(k)} ×${v}`).join('')}</span>`]; },
     gym(g) { let any = false; const li = g.ex.map(e => { const b = bestSetOf(e), top = b && A[e.id]?.st === b, m = mgOf(e.id); any = any || top;
         return `<li style="--c:${m[2]}">${h(exName(e.id).split(' (')[0])}: ${b ? `<b class="hl">${h(setTxt(b))}</b>${top ? ' <span class="tag r">🏆 Kỷ lục</span>' : ''}` : '<span class="mut">chưa xong set</span>'}</li>`; }).join('');
       return [any, `<b>${h(g.name)}</b><ul class="sm">${li}</ul>`]; },
-    runs(r) { return [false, `<b>${num(r.km, 2)} km</b> · ${fmtDur(r.sec)} · ${pace(r.sec, r.km)}<br><span class="sm">${r.src === 'huawei' ? 'Đồng hồ Huawei' : r.src === 'gps' ? 'GPS điện thoại' : r.src === 'file' ? 'Tệp ' + h(r.fmt || '') : 'Nhập tay'}${r.hr ? ' · ' + r.hr + ' bpm' : ''}${r.kcal ? ' · ' + r.kcal + ' kcal' : ''}</span>`]; },
+    acts(x) { return [false, `<b>${h(x.n)}</b>${x.a === 'other' ? ` · <b class="hl">${num(x.v, 1)} ${h(x.u)}</b>` : ` · <b class="hl">${x.dur < 60 ? x.dur + ' giây' : num(x.dur / 60, 1) + ' phút'}</b>`}${x.note ? `<br><span class="sm">${h(x.note)}</span>` : ''}`]; },
+    runs(r) { return [false, `<b>${num(r.km, 2)} km</b>${r.sec ? ` · ${fmtDur(r.sec)} · ${pace(r.sec, r.km)}` : ''}<br><span class="sm">${r.src === 'huawei' ? 'Đồng hồ Huawei' : r.src === 'gps' ? 'GPS điện thoại' : r.src === 'file' ? 'Tệp ' + h(r.fmt || '') : 'Nhập tay'}${r.hr ? ' · ' + r.hr + ' bpm' : ''}${r.kcal ? ' · ' + r.kcal + ' kcal' : ''}</span>`]; },
     home(x) { const bx = {}; let any = false; x.items.forEach(r => { if (itVal(r) > itVal(bx[r.ex] || {})) bx[r.ex] = r; });
       const li = Object.entries(bx).filter(([id]) => HM.HX[id]).map(([id, r]) => { const top = HB[id]?.r === r; any = any || top; return `<li>${h(HM.HX[id].n)}: <b class="hl">${r.reps ? r.reps + ' rep' : fmtDur(r.secs)}</b>${top ? ' <span class="tag r">🏆 Kỷ lục</span>' : ''}</li>`; }).join('');
       return [any, `<b>${h(x.name)}</b> <span class="sm">· ${fmtDur(x.dur)}${x.rate ? ' · ' + HM.RATE[x.rate][0] : ''}</span>${li ? `<ul class="sm">${li}</ul>` : ''}`]; } };
@@ -689,12 +743,13 @@ function sportStats(a, b) {
   for (const i of histItems()) { if (i.t < a || i.t >= b) continue; const o = get(i.ty), x = i.x; o.n++; o.min += itMin(i);
     if (i.k === 'runs') { o.main += +x.km || 0; o.sec += +x.sec || 0; o.best = Math.max(o.best, +x.km || 0); }
     if (i.k === 'gym') x.ex.forEach(e => e.sets.filter(s => s.d).forEach(s => { o.sets++; o.main += (+s.w || 0) * (+s.r || 0); }));
-    if (i.k === 'home') o.main += (x.dur || 0) / 60; }
+    if (i.k === 'home' || i.k === 'acts') o.main += (x.dur || 0) / 60; }
   for (const s of D.sessions) { if (s.t < a || s.t >= b) continue; const o = get(s.type), v = s.type === 'hang' ? s.secs || 0 : s.reps || 0;
-    o.main += v; o.best = Math.max(o.best, sessVal(s)); if (parentHome(s)) o.homeReps += v; }
+    o.main += v; if (s.src !== 'hand') o.best = Math.max(o.best, sessVal(s)); if (parentHome(s)) o.homeReps += v; }
   return O;
 }
-const mainTxt = (ty, o) => ty === 'gym' ? (o.main ? `${num(o.main)} kg` : `${o.sets} set`) : ty === 'run' ? `${num(o.main, 1)} km` : ty === 'hang' ? fmtDur(o.main) : ty === 'home' ? minTxt(o.main) : `${num(o.main)} rep`;
+const CALMTY = ['home', 'walk', 'stretch', 'cardio', 'breath', 'med'];
+const mainTxt = (ty, o) => ty === 'gym' ? (o.main ? `${num(o.main)} kg` : `${o.sets} set`) : ty === 'run' ? `${num(o.main, 1)} km` : ty === 'hang' ? fmtDur(o.main) : ty === 'other' ? `${o.n} lần` : CALMTY.includes(ty) ? minTxt(o.main) : `${num(o.main)} rep`;
 function sportNote(ty, o) {
   const a = []; if (o.n) a.push(`${o.n} lần`);
   if (ty === 'gym' && o.main) a.push(`${o.sets} set`);
@@ -715,7 +770,7 @@ function vHistSum() {
   const tile = (k, v, w) => `<div class="kt"><span class="k">${k}</span><b>${v}</b><span class="t">${cap(pn)} trước: ${w}</span></div>`;
   const cols = perCols(a, b, p), f = its.filter(i => !hist.ty || i.ty === hist.ty), now = Date.now();
   const data = cols.map(c => ({ l: c.l, v: f.filter(i => i.t >= c.a && i.t < c.b).reduce((x, i) => x + (byMin ? itMin(i) : 1), 0) }));
-  return `<h1>Lịch sử tập</h1><button class="btn" id="hback">← Quay lại</button>${histTabs()}
+  return `<h1>Lịch sử tập</h1>${histTabs()}
    <div class="seg four" role="group" aria-label="Kỳ tổng kết">${Object.entries(PSUM).map(([k, n]) => `<button data-hp="${k}" aria-pressed="${k === p}">${cap(n)}</button>`).join('')}</div>
    <div class="pnav"><button class="ib" id="hprev" aria-label="${cap(pn)} trước" ${older ? '' : 'disabled'}>‹</button><div aria-live="polite">${hist.off ? '' : `<span class="tag r">${cap(pn)} này</span><br>`}<b>${name}</b>${rng ? `<br><span class="sm mut">${rng}</span>` : ''}</div><button class="ib" id="hnext" aria-label="${cap(pn)} sau" ${hist.off ? '' : 'disabled'}>›</button></div>
    ${its.length || prev.length ? `<div class="ktiles three">${tile('Ngày tập', days(its), days(prev))}${tile('Số lần', its.length, prev.length)}${tile('Phút', num(mins(its)), num(mins(prev)))}</div>` : ''}
@@ -732,7 +787,7 @@ function vHist() {
   if (hist.view === 'sum') return vHistSum();
   const all = histItems(), cnt = {}; all.forEach(i => cnt[i.ty] = (cnt[i.ty] || 0) + 1); if (hist.f && !cnt[hist.f]) hist.f = '';
   const its = histShown(), S = hist.sel;
-  return `<h1>Lịch sử tập</h1><button class="btn" id="hback">← Quay lại</button>${histTabs()}${binBtn()}
+  return `<h1>Lịch sử tập</h1>${histTabs()}${binBtn()}
    <div class="chips" id="hf" role="group" aria-label="Lọc theo loại bài" style="margin:10px 0"><button class="chip" data-v="" aria-pressed="${!hist.f}">Tất cả ${all.length}</button>${Object.entries(HT).filter(([k]) => cnt[k]).map(([k, [n, c]]) => `<button class="chip" data-v="${k}" aria-pressed="${hist.f === k}"><i class="dot" style="--c:${c}"></i>${n} ${cnt[k]}</button>`).join('')}</div>
    ${its.length ? `<div class="row" style="margin-bottom:10px">${S ? '<button class="btn grow" id="hall">Chọn hết</button><button class="btn grow" id="hcancel">Thôi</button>' : '<button class="btn grow" id="hpick">Chọn nhiều mục để xoá</button>'}</div>` : ''}
    <div class="hl-list">${histList(its.slice(0, hist.n), its) || '<p class="mut">Chưa có buổi tập nào.</p>'}</div>
@@ -740,13 +795,12 @@ function vHist() {
    ${S ? `<div class="selbar"><button class="btn pri wide" id="hdels" ${S.size ? '' : 'disabled'}>Xoá ${S.size} mục đã chọn</button></div>` : ''}`;
 }
 function bindHist() {
-  app.querySelectorAll('[data-bin]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.open = hist.bin = true; hist.sel = null; hist.n = 40; tab = 'sum'; history.replaceState(null, '', '#sum'); render(); window.scrollTo(0, 0); });
-  if (hist.open && hist.bin && tab === 'sum') return bBin();
-  app.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.open = true; hist.bin = false; hist.view = b.dataset.hist === 'sum' ? 'sum' : 'log'; hist.off = 0; hist.f = ['all', 'sum'].includes(b.dataset.hist) ? '' : b.dataset.hist; hist.sel = null; hist.n = 40; tab = 'sum'; history.replaceState(null, '', '#sum'); render(); window.scrollTo(0, 0); });
+  app.querySelectorAll('[data-bin]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.sel = null; hist.n = 40; go('bin'); });
+  if (tab === 'bin') return bBin();
+  app.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.view = b.dataset.hist === 'sum' ? 'sum' : 'log'; hist.off = 0; hist.f = ['all', 'sum'].includes(b.dataset.hist) ? '' : b.dataset.hist; hist.sel = null; hist.n = 40; go('lich'); });
   app.querySelectorAll('[data-hdel]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); delHist([b.dataset.hdel]); });
-  if (!hist.open || tab !== 'sum') return;
+  if (tab !== 'lich') return;
   const on = (q, f) => { const e = $(q); if (e) e.onclick = f; };
-  on('#hback', () => { hist.open = false; render(); window.scrollTo(0, 0); });
   app.querySelectorAll('[data-hv]').forEach(b => b.onclick = () => { hist.view = b.dataset.hv; hist.sel = null; render(); window.scrollTo(0, 0); });
   app.querySelectorAll('[data-hp]').forEach(b => b.onclick = () => { hist.p = b.dataset.hp; hist.off = 0; render(); });
   on('#hprev', () => { hist.off++; render(); }); on('#hnext', () => { hist.off--; render(); });
@@ -765,18 +819,18 @@ function rebuildPR(gone) {
     for (const g of [...D.gym, ...(D.cur ? [D.cur] : [])]) for (const e of g.ex) if (e.id === id) for (const s of e.sets) if (s.d && updatePR(id, s.w, s.r)) D.pr[id].t = s.at || g.t; }
 }
 function delHist(keys) {
-  const K = new Set(keys), rm = { sessions: new Set(), gym: new Set(), runs: new Set(), home: new Set() };
+  const K = new Set(keys), rm = { sessions: new Set(), gym: new Set(), runs: new Set(), home: new Set(), acts: new Set() };
   histItems(['sessions']).filter(i => K.has(i.key)).forEach(i => { const p = parentHome(i.x); p ? rm.home.add(p) : rm.sessions.add(i.x); });
   const viaHome = rm.home.size;
-  for (const k of ['gym', 'runs', 'home']) SRC[k]().forEach(x => { if (K.has(k + ':' + hKey(x))) rm[k].add(x); });
+  for (const k of ['gym', 'runs', 'home', 'acts']) SRC[k]().forEach(x => { if (K.has(k + ':' + hKey(x))) rm[k].add(x); });
   D.sessions.forEach(s => { const p = parentHome(s); if (p && rm.home.has(p)) rm.sessions.add(s); }); // rep của buổi tại nhà đi cùng buổi đó
   const n = keys.length; if (!n) return;
   const go = () => {
     const kids = [...rm.sessions].filter(s => { const p = parentHome(s); return p && rm.home.has(p); }), ids = [];
     const bin = (k, x, extra) => { const e = { id: uid(), dt: Date.now(), k, x, ...extra }; D.trash.push(e); ids.push(e.id); };
     rm.home.forEach(x => bin('home', x, { kids: kids.filter(s => parentHome(s) === x) }));
-    rm.sessions.forEach(x => { if (!kids.includes(x)) bin('sessions', x); }); rm.gym.forEach(x => bin('gym', x)); rm.runs.forEach(x => bin('runs', x));
-    D.sessions = D.sessions.filter(x => !rm.sessions.has(x)); D.gym = D.gym.filter(x => !rm.gym.has(x)); D.runs = D.runs.filter(x => !rm.runs.has(x)); D.home.log = D.home.log.filter(x => !rm.home.has(x));
+    rm.sessions.forEach(x => { if (!kids.includes(x)) bin('sessions', x); }); rm.gym.forEach(x => bin('gym', x)); rm.runs.forEach(x => bin('runs', x)); rm.acts.forEach(x => bin('acts', x));
+    D.sessions = D.sessions.filter(x => !rm.sessions.has(x)); D.gym = D.gym.filter(x => !rm.gym.has(x)); D.runs = D.runs.filter(x => !rm.runs.has(x)); D.home.log = D.home.log.filter(x => !rm.home.has(x)); D.acts = D.acts.filter(x => !rm.acts.has(x));
     rebuildPR([...rm.gym]); hist.sel = null; save(); render();
     undoToast(`Đã xoá ${n} mục`, () => restoreTrash(ids));
   };
@@ -785,7 +839,7 @@ function delHist(keys) {
   else go();
 }
 // ---------- Lịch sử đã xoá: giữ lại tới khi người dùng xoá hẳn, khôi phục được từng mục ----------
-const TSRC = { sessions: [() => D.sessions, a => D.sessions = a], gym: [() => D.gym, a => D.gym = a], runs: [() => D.runs, a => D.runs = a], home: [() => D.home.log, a => D.home.log = a], body: [() => D.body, a => D.body = a] };
+const TSRC = { sessions: [() => D.sessions, a => D.sessions = a], gym: [() => D.gym, a => D.gym = a], runs: [() => D.runs, a => D.runs = a], home: [() => D.home.log, a => D.home.log = a], body: [() => D.body, a => D.body = a], acts: [() => D.acts, a => D.acts = a] };
 function restoreTrash(ids) {
   const back = (k, xs) => { const [get, set] = TSRC[k], cur = get(), same = x => cur.some(y => x.id ? y.id === x.id : y.t === x.t); set([...cur, ...xs.filter(x => !same(x))].sort((a, b) => a.t - b.t)); };
   const es = D.trash.filter(e => ids.includes(e.id));
@@ -796,18 +850,18 @@ function restoreTrash(ids) {
 const binBtn = () => `<button class="btn wide" data-bin style="margin-top:8px">🗑 Lịch sử đã xoá (${D.trash.length})</button>`;
 function vBin() {
   const B = histBody(), es = [...D.trash].sort((a, b) => b.dt - a.dt);
-  return `<h1>Lịch sử đã xoá</h1><button class="btn" id="hback">← Quay lại</button>
+  return `<h1>Lịch sử đã xoá</h1>
    <p class="sm mut">Mục đã xoá không tính vào biểu đồ và kỷ lục, và được giữ ở đây tới khi bạn xoá hẳn. Bấm Khôi phục để đưa về đúng ngày cũ.</p>
    ${es.length ? `<div class="row" style="margin-bottom:10px"><button class="btn pri grow" id="tAll">Khôi phục tất cả</button><button class="btn danger grow" id="tWipe">Xoá hẳn tất cả</button></div>` : ''}
-   <div class="hl-list">${es.slice(0, hist.n).map(e => { const ty = e.k === 'sessions' ? e.x.type : e.k === 'runs' ? 'run' : e.k, [n, c] = HT[ty] || ['Cân nặng', '#7d8590'];
+   <div class="hl-list">${es.slice(0, hist.n).map(e => { const ty = e.k === 'sessions' ? e.x.type : e.k === 'runs' ? 'run' : e.k === 'acts' ? e.x.a : e.k, [n, c] = HT[ty] || ['Cân nặng', '#7d8590'];
      const body = e.k === 'body' ? `<b>${num(e.x.w, 1)} kg</b>` : B[e.k](e.x)[1];
-     return `<div class="hr" style="--c:${c}"><div class="grow">${e.k === 'sessions' ? '' : `<span class="sm" style="font-weight:700">${n} · </span>`}${body}<div class="sm mut">Tập lúc ${h(fmtT(e.x.t))}<br>Xoá lúc ${h(fmtT(e.dt))}</div>
+     return `<div class="hr" style="--c:${c}"><div class="grow">${e.k === 'sessions' || e.k === 'acts' ? '' : `<span class="sm" style="font-weight:700">${n} · </span>`}${body}<div class="sm mut">Tập lúc ${h(fmtT(e.x.t))}<br>Xoá lúc ${h(fmtT(e.dt))}</div>
       <div class="row" style="margin-top:8px"><button class="btn grow" data-tback="${h(e.id)}">↩ Khôi phục</button><button class="ib del" data-tdel="${h(e.id)}" aria-label="Xoá hẳn mục này">${ICON.bin}</button></div></div></div>`.replace('Tập lúc', e.k === 'body' ? 'Ghi lúc' : 'Tập lúc'); }).join('') || '<div class="card"><p class="mut">Chưa có mục nào bị xoá.</p></div>'}</div>
    ${es.length > hist.n ? `<button class="btn wide" id="hmore" style="margin-top:8px">Xem thêm (${es.length - hist.n})</button>` : ''}`;
 }
 function bBin() {
   const on = (q, f) => { const e = $(q); if (e) e.onclick = f; }, back = ids => { const n = restoreTrash(ids); save(); toast(`Đã khôi phục ${n} mục`); render(); };
-  on('#hback', () => { hist.bin = false; render(); window.scrollTo(0, 0); }); on('#hmore', () => { hist.n += 40; render(); });
+  on('#hmore', () => { hist.n += 40; render(); });
   on('#tAll', () => back(D.trash.map(e => e.id)));
   on('#tWipe', () => confirmDlg(`Xoá hẳn ${D.trash.length} mục? Không thể khôi phục nữa.`, () => { D.trash = []; save(); render(); }));
   app.querySelectorAll('[data-tback]').forEach(b => b.onclick = () => back([b.dataset.tback]));
@@ -943,7 +997,7 @@ function vFood() {
    ${items.length ? `<div class="card scroll"><table><thead><tr><th>Bữa</th><th class="n">kcal</th><th class="n">Đạm</th><th class="n">T.bột</th><th class="n">Béo</th></tr></thead><tbody>${MEALS.map(([m, mn]) => { const st = sumFood(items.filter(f => (f.m || 'phu') === m)); return st.kcal ? `<tr><td>${mn.replace('Bữa ', '').replace(/^./, c => c.toUpperCase())}</td><td class="n">${num(st.kcal)}</td><td class="n">${num(st.p)}</td><td class="n">${num(st.c)}</td><td class="n">${num(st.f)}</td></tr>` : ''; }).join('')}<tr class="tot"><td><b>Cả ngày</b></td><td class="n"><b>${num(t.kcal)}</b></td><td class="n"><b>${num(t.p)}</b></td><td class="n"><b>${num(t.c)}</b></td><td class="n"><b>${num(t.f)}</b></td></tr></tbody></table>
     <p class="sm mut">Đơn vị: kcal và gam.${tgt ? (t.p < tgt.protein * 0.8 ? ` Còn thiếu ~${num(tgt.protein - t.p)} g đạm (≈ ${num((tgt.protein - t.p) / 31 * 100)} g ức gà).` : ' Đạm đã đủ.') : ' Đặt mục tiêu ở mục "Mục tiêu" để so sánh.'}${avg ? ` TB ${days7.length} ngày: ${num(avg.kcal)} kcal, ${num(avg.p)} g đạm.` : ''}</p></div>` : ''}
    <h2>Khẩu phần ${h(fdLabel(K).toLowerCase())}</h2><div class="card list">${items.length ? MEALS.map(([m, mn]) => { const xs = items.filter(f => (f.m || 'phu') === m); if (!xs.length) return ''; const st = sumFood(xs);
-      return `<div class="sm mut" style="padding-top:8px"><b>${mn}</b> · ${num(st.kcal)} kcal · ${num(st.p)} g đạm</div>` + xs.map(f => `<div class="it"><div class="grow"><b>${h(f.n)}</b> ×${num(f.q, 1)}<br><span class="sm mut">${num(f.kcal * f.q)} kcal · ${f.p == null ? '? g đạm' : num(f.p * f.q, 1) + ' g đạm'}${f.ai ? ' · có số AI' : ''}</span></div><button class="ib" style="color:var(--red)" data-fdel="${h(f.id)}" aria-label="Xoá">✕</button></div>`).join(''); }).join('') : '<p class="mut">Chưa ghi món nào.</p>'}</div>
+      return `<div class="sm mut" style="padding-top:8px"><b>${mn}</b> · ${num(st.kcal)} kcal · ${num(st.p)} g đạm</div>` + xs.map(f => `<div class="it"><div class="grow"><b>${h(f.n)}</b> ×${num(f.q, 1)}<br><span class="sm mut">${num(f.kcal * f.q)} kcal · ${f.p == null ? '? g đạm' : num(f.p * f.q, 1) + ' g đạm'}${f.ai ? ' · có số AI' : ''}</span></div><button class="ib" style="color:var(--dan)" data-fdel="${h(f.id)}" aria-label="Xoá">✕</button></div>`).join(''); }).join('') : '<p class="mut">Chưa ghi món nào.</p>'}</div>
    ${items.some(f => f.p == null) ? `<button class="btn ai wide" id="fMiss">✨ AI ước tính đạm cho ${items.filter(f => f.p == null).length} món chưa có số</button><p class="sm mut" id="fMissMsg"></p>` : ''}
    <div class="card"><h3>Thực đơn mẫu đã lưu</h3><p class="sm mut">Lưu khẩu phần của một ngày thành mẫu, hôm sau bấm một lần là ghi lại cả ngày.</p>
     ${(D.meals || []).map((m, i) => `<div class="row" style="margin:6px 0"><span class="grow sm"><b>${h(m.n)}</b> · ${m.items.length} món · ${num(sumFood(m.items).kcal)} kcal</span><button class="btn" data-mapply="${i}">Ghi vào ngày này</button><button class="ib" data-mdel="${i}" aria-label="Xoá mẫu">✕</button></div>`).join('') || '<p class="sm mut">Chưa có mẫu nào.</p>'}
@@ -1008,7 +1062,7 @@ function bFood() {
   const S2 = $('#faiS'); if (S2) S2.onclick = () => withAIConsent(() => foodAI('sug'));
 }
 function bGoalFood() {
-  app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { sub.gym = b.dataset.sub; render(); });
+  app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { const v = b.dataset.sub; if (v === 'food' || v === 'goal') { sub.food = v; render(); } else { sub.gym = v; go('gym'); } });
   const g = D.goal, nv = id => { const e = $(id); return e ? +String(e.value).replace(',', '.') || 0 : null; };
   const on = (id, f) => { const e = $(id); if (e) e.onchange = () => { f(); save(); render(); }; };
   on('#gt', () => { g.type = $('#gt').value; }); on('#ga', () => { g.act = +$('#ga').value; });
@@ -1031,12 +1085,13 @@ function buildDay(p, di) {
     return { id, note: note || '', sets: Array.from({ length: sets }, () => ({ w: last?.w || '', r: parseInt(reps) || '', tgt: reps, d: false })) };
   });
 }
+const vFoodTab = () => `<h1>Dinh dưỡng</h1><div class="chips" id="fdc" role="group" aria-label="Mục dinh dưỡng">${[['food', 'Sổ ăn'], ['goal', 'Mục tiêu và khẩu phần']].map(([k, n]) => `<button class="chip" data-v="${k}" aria-pressed="${k === sub.food}">${n}</button>`).join('')}</div>${sub.food === 'goal' ? vGoal() : vFood()}`;
+function bFoodTab() { bindChips('#fdc .chip', v => { sub.food = v; render(); }); bindPick(); bGoalFood(); }
+const bindPick = () => app.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { if (D.prog.id !== b.dataset.pick) { D.prog.id = b.dataset.pick; D.prog.day = 0; D.prog.start = Date.now(); save(); toast('Đã chọn giáo án'); } render(); });
 function vGym() {
   const S = sub.gym;
-  const tabs = `<div class="chips" role="group" aria-label="Mục gym">${[['log', 'Buổi tập'], ['goal', 'Mục tiêu'], ['food', 'Ăn uống'], ['prog', 'Giáo án'], ['lib', 'Thư viện'], ['pr', 'Kỷ lục']].map(([k, n]) => `<button class="chip" data-v="${k}" aria-pressed="${k === S}">${n}</button>`).join('')}</div>`;
+  const tabs = `<div class="chips" role="group" aria-label="Mục gym">${[['log', 'Buổi tập'], ['prog', 'Giáo án'], ['lib', 'Thư viện'], ['pr', 'Kỷ lục']].map(([k, n]) => `<button class="chip" data-v="${k}" aria-pressed="${k === S}">${n}</button>`).join('')}</div>`;
   if (S === 'prog') return `<h1>Giáo án</h1>${tabs}${vProg()}`;
-  if (S === 'goal') return `<h1>Mục tiêu và dinh dưỡng</h1>${tabs}${vGoal()}`;
-  if (S === 'food') return `<h1>Sổ ăn uống</h1>${tabs}${vFood()}`;
   if (S === 'lib') return `<h1>Thư viện bài tập</h1>${tabs}<input id="q" type="search" placeholder="Tìm: squat, ngực, xô…" aria-label="Tìm bài tập" style="margin:10px 0"><div class="card list" id="libl">${libList('')}</div>`;
   if (S === 'pr') { const rows = Object.entries(D.pr).sort((a, b) => b[1].e - a[1].e);
     return `<h1>Kỷ lục cá nhân (PR)</h1>${tabs}<p class="mut sm">1RM ước tính theo công thức Epley: tạ × (1 + rep/30).</p><div class="card scroll"><table><thead><tr><th>Bài</th><th class="n">Tạ × rep</th><th class="n">1RM ước tính</th></tr></thead><tbody>${rows.map(([id, r]) => `<tr><td>${h(exName(id))}<br><span class="sm mut">${h(fmtT(r.t))}</span></td><td class="n">${num(r.w, 1)} × ${r.r}</td><td class="n"><b>${num(r.e, 1)} kg</b></td></tr>`).join('') || '<tr><td colspan="3" class="mut">Chưa có kỷ lục. Hoàn thành một set để ghi.</td></tr>'}</tbody></table></div>`; }
@@ -1075,8 +1130,7 @@ function bGym() {
   const q = $('#q'); if (q) q.oninput = () => { $('#libl').innerHTML = libList(q.value); bindLib(); };
   const bindLib = () => app.querySelectorAll('[data-libadd]').forEach(b => b.onclick = () => { D.cur.ex.push({ id: b.dataset.libadd, note: '', sets: [{ w: lastSet(b.dataset.libadd)?.w || '', r: '', d: false }] }); save(); toast('Đã thêm vào buổi tập'); });
   bindLib();
-  app.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { if (D.prog.id !== b.dataset.pick) { D.prog.id = b.dataset.pick; D.prog.day = 0; D.prog.start = Date.now(); save(); toast('Đã chọn giáo án'); } render(); });
-  bGoalFood();
+  bindPick();
   app.querySelectorAll('[data-tm]').forEach(i => i.onchange = () => { D.prog.tm[i.dataset.tm] = +i.value.replace(',', '.') || 0; save(); });
   const w = $('#w531'); if (w) w.onchange = () => { D.prog.week = +w.value; save(); };
   const sd = $('#startDay'); if (sd) sd.onclick = () => { const p = PROGRAMS.find(x => x.id === D.prog.id), di = D.prog.day % p.days.length; D.cur = { name: `${p.name} — ${p.days[di].n}`, prog: p.id, day: di, t: Date.now(), ex: buildDay(p, di) }; save(); render(); };
@@ -1176,7 +1230,7 @@ function vBody() {
   const pr = D.settings.profile, last = D.body[D.body.length - 1], w = last?.w || pr.weight, hm = pr.height / 100, bmi = w / (hm * hm);
   const cls = bmi < 18.5 ? 'Thiếu cân' : bmi < 23 ? 'Bình thường' : bmi < 25 ? 'Thừa cân' : 'Béo phì';
   const pts = D.body.slice(-30);
-  return `<h1>Cân nặng ${num(w, 1)} kg · BMI ${num(bmi, 1)}</h1>
+  return `<h1>Chỉ số cơ thể</h1><h2>Cân nặng ${num(w, 1)} kg, BMI ${num(bmi, 1)}</h2>
   <p class="mut">${cls} theo ngưỡng BMI cho người châu Á của WHO (thừa cân từ 23). Mục tiêu: ${num(D.goals.weight, 1)} kg${last ? ` · còn ${num(Math.abs(w - D.goals.weight), 1)} kg` : ''}.</p>
   <div class="card">${pts.length > 1 ? lineSVG(pts) : '<p class="mut">Ghi ít nhất 2 lần để thấy đường xu hướng.</p>'}</div>
   <form id="bf" class="card grid2"><label class="f">Cân nặng (kg)<input id="bw" inputmode="decimal" required value="${h(last?.w || '')}"></label><label class="f">Mỡ cơ thể (%)<input id="bp" inputmode="decimal" value="${h(last?.f || '')}"></label>
@@ -1218,7 +1272,7 @@ function vNote() {
   const form = e ? `<form id="noteForm" class="card"><label class="f">Tiêu đề<input id="noteTitle" value="${h(e.title)}" maxlength="120" placeholder="Ví dụ: Cảm giác vai sau buổi đẩy ngực"></label>
     <label class="f" style="margin-top:8px">Nội dung<textarea id="noteText" rows="7" maxlength="20000" placeholder="Ghi lại cảm nhận, đau mỏi, món ăn, ý tưởng giáo án…">${h(e.text)}</textarea></label>
     <label class="f" style="margin-top:8px">Nhóm<select id="noteGrp">${NTAGS.map(t => `<option ${t === e.tag ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    <div class="row" style="margin-top:10px"><button class="btn pri grow">Lưu ghi chú</button><button class="btn" type="button" id="noteCancel">Huỷ</button>${e.id ? '<button class="btn" type="button" id="noteDel" style="color:var(--red)">Xoá</button>' : ''}</div></form>` : '';
+    <div class="row" style="margin-top:10px"><button class="btn pri grow">Lưu ghi chú</button><button class="btn" type="button" id="noteCancel">Huỷ</button>${e.id ? '<button class="btn" type="button" id="noteDel" style="color:var(--dan)">Xoá</button>' : ''}</div></form>` : '';
   return `<h1>Ghi chú</h1>${form || '<button class="btn pri wide" id="noteNew" style="margin:6px 0">+ Ghi chú mới</button>'}
    <input id="noteQ" type="search" placeholder="Tìm trong ghi chú" aria-label="Tìm ghi chú" value="${h(noteQ)}" style="margin:8px 0">
    <div class="chips" role="group" aria-label="Lọc theo nhóm">${['', ...NTAGS].map(t => `<button class="chip" data-nt="${h(t)}" aria-pressed="${t === noteTag}">${t || 'Tất cả'}</button>`).join('')}</div>
@@ -1280,14 +1334,14 @@ function vHome() {
   const c = chNow();
   return `<h1>Tập tại nhà</h1><p class="mut">Không cần dụng cụ, mỗi buổi 7–15 phút, có hẹn giờ và giọng đọc.</p>
    ${c ? chalCard(c) : `<h2>Chọn thử thách 30 ngày</h2><div class="grid2">${Object.entries(HM.CHAL).map(([id, C]) => `<div class="card" style="margin:0;display:grid;gap:6px"><h3>${C.ic} ${h(C.n)}</h3><p class="sm mut">${h(C.d)}</p><button class="btn pri" data-chal="${id}">Bắt đầu</button></div>`).join('')}</div>
-     <p class="sm mut">Ngày 1, 11, 21, 30 kiểm tra sức mình; cứ 4 ngày nghỉ 1. Sau mỗi buổi bạn chấm Dễ / Vừa / Khó, SKHOE tự chỉnh độ khó buổi sau.</p>`}
+     <p class="sm mut">Ngày 1, 11, 21, 30 kiểm tra sức mình; cứ 4 ngày nghỉ 1. Sau mỗi buổi bạn chấm Dễ / Vừa / Khó, I-KHOE tự chỉnh độ khó buổi sau.</p>`}
    <h2>Bài nhanh</h2>
    ${HM.QUICK.map(q => { const pl = HM.quickPlan(q, 1, D.home.qadj); return `<div class="card"><div class="row"><div class="grow"><h3>${h(q.n)}</h3><p class="sm mut">${h(q.d)} Khoảng ${mins(pl.est)} phút/vòng.</p></div></div>
      <p class="sm mut">${q.ex.map(id => h(HM.HX[id].n)).join(' · ')}</p>${q.note ? `<p class="note">${h(q.note)}</p>` : ''}
      <div class="row"><select data-qr="${q.id}" aria-label="Số vòng" style="width:auto;flex:none">${[1, 2, 3].map(r => `<option value="${r}">${r} vòng</option>`).join('')}</select><button class="btn pri grow" data-quick="${q.id}">▶ Bắt đầu</button></div></div>`; }).join('')}
    <button class="btn wide" data-hsub="lib">📖 Thư viện động tác (${Object.keys(HM.HX).length} bài)</button>
    <h2>Buổi gần đây</h2><p class="sm mut">Mỗi bài hiện set tốt nhất trong buổi (nhiều rep nhất hoặc giữ lâu nhất). 🏆 = kỷ lục từ trước tới nay của bài đó.</p>${histBlock(histItems(['home']).slice(0, 8), 'home')}
-   <p class="sm mut">Nguồn: ${Object.values(HM.SRC).map(([t, u]) => `<a href="${h(u)}" target="_blank" rel="noopener noreferrer">${h(t)}</a>`).join(' · ')}. Lộ trình 30 ngày do SKHOE thiết kế theo nguyên tắc tăng tiến của ACSM, không phải giáo án của một ứng dụng khác.</p>`;
+   <p class="sm mut">Nguồn: ${Object.values(HM.SRC).map(([t, u]) => `<a href="${h(u)}" target="_blank" rel="noopener noreferrer">${h(t)}</a>`).join(' · ')}. Lộ trình 30 ngày do I-KHOE thiết kế theo nguyên tắc tăng tiến của ACSM, không phải giáo án của một ứng dụng khác.</p>`;
 }
 const itVal = r => r.reps || r.secs || 0;
 function hxDialog(id) {
@@ -1359,7 +1413,7 @@ function vPlayer() {
   if (hp.done) { const reps = hp.res.filter(r => r.reps).reduce((a, r) => a + r.reps, 0), secs = hp.res.filter(r => r.secs).reduce((a, r) => a + r.secs, 0);
     return `<h1>🎉 Xong!</h1><p class="mut">${h(m.name)}</p><div class="ktiles">${kpiTile('Thời gian', hp.dur / 60, 0, 'phút', 1)}${kpiTile('Số bài', hp.res.length, 0, 'lượt')}${kpiTile('Tổng rep', reps, 0, 'rep')}${kpiTile('Giữ / vận động', secs, 0, 'giây')}</div>
      ${hp.test.M != null || hp.test.T != null ? `<div class="card"><b>Kết quả kiểm tra:</b> ${hp.test.M != null ? hp.test.M + ' rep' : ''}${hp.test.T != null ? ` · plank ${fmtDur(hp.test.T)}` : ''}</div>` : ''}
-     <h2>Buổi này thế nào?</h2><p class="sm mut">SKHOE dựa vào đây để chỉnh buổi sau: Dễ → tăng khoảng 7%, Khó → giảm khoảng 7%.</p>
+     <h2>Buổi này thế nào?</h2><p class="sm mut">I-KHOE dựa vào đây để chỉnh buổi sau: Dễ → tăng khoảng 7%, Khó → giảm khoảng 7%.</p>
      <div class="grid2" style="grid-template-columns:repeat(3,minmax(0,1fr))">${Object.entries(HM.RATE).map(([k, [n]]) => `<button class="btn ${k === 'ok' ? 'pri' : ''}" data-rate="${k}">${n}</button>`).join('')}</div>
      <button class="btn wide danger" id="ppDiscard" style="margin-top:10px">Không lưu buổi này</button>`; }
   const x = s.ex ? HM.HX[s.ex] : null, nx = nextWork(), showEx = x || (nx && HM.HX[nx.ex]);
@@ -1426,33 +1480,37 @@ function saveHome(rate) {
 // ---------- Kỷ lục cá nhân (PR) ----------
 function bests() {
   const o = {}, put = (k, n, v, txt) => { if (v > (o[k]?.v || 0)) o[k] = { n, v, txt }; };
-  D.sessions.forEach(s => { const v = s.best || s.reps; if (s.type === 'pushup') put('push', 'Chống đẩy 1 lần', v, v + ' rep'); if (s.type === 'squat') put('squat', 'Squat 1 lần', v, v + ' rep'); if (s.type === 'situp') put('sit', 'Gập bụng 1 lần', v, v + ' rep'); if (s.type === 'pullup') put('pull', 'Hít xà 1 lần', s.reps, s.reps + ' rep'); if (s.type === 'hang') put('hang', 'Treo xà', s.secs, fmtDur(s.secs)); });
+  D.sessions.forEach(s => { if (s.src === 'hand') return; const v = s.best || s.reps; if (s.type === 'pushup') put('push', 'Chống đẩy 1 lần', v, v + ' rep'); if (s.type === 'squat') put('squat', 'Squat 1 lần', v, v + ' rep'); if (s.type === 'situp') put('sit', 'Gập bụng 1 lần', v, v + ' rep'); if (s.type === 'pullup') put('pull', 'Hít xà 1 lần', s.reps, s.reps + ' rep'); if (s.type === 'hang') put('hang', 'Treo xà', s.secs, fmtDur(s.secs)); });
   D.home.log.forEach(x => x.items.forEach(r => { if (r.ex === 'plank' && r.secs) put('plank', 'Plank', r.secs, fmtDur(r.secs)); if (r.ex === 'kneepush' && r.reps) put('kpush', 'Chống đẩy gối', r.reps, r.reps + ' rep'); if (r.ex === 'crunch' && r.reps) put('crunch', 'Gập bụng ngắn', r.reps, r.reps + ' rep'); }));
   const g = Object.entries(D.pr).sort((a, b) => b[1].e - a[1].e)[0]; if (g) o.gym = { n: exName(g[0]).split(' (')[0], v: g[1].e, txt: `1RM ~${num(g[1].e, 0)} kg` };
   return o;
 }
 
 // ---------- Màn hình "Hôm nay": tập gì, chuỗi ngày, kỷ lục ----------
-function trainedToday() { const k = today(); return [...D.sessions, ...D.gym, ...D.runs, ...D.home.log].some(x => dkey(x.t) === k); }
+function trainedToday() { const k = today(); return moves().some(x => dkey(x.t) === k); }
+// Thử thách 30 ngày đang theo mà hôm nay chưa tập: hiện ngay ở màn Hôm nay
+function chalRow() {
+  const c = chNow(); if (!c || c.fin || c.doneToday) return '';
+  return `<section class="tip g"><p><b>${h(c.C.n)}, ngày ${c.ch.day}/30</b><br>${h(c.plan.sum)} Khoảng ${mins(c.plan.est)} phút.</p><button class="btn pri wide" id="tdGo" style="margin-top:12px">Bắt đầu ngày ${c.ch.day}</button></section>`;
+}
 function todayCard() {
   const c = chNow(), g = D.goals, rows = [], sk = streak(), tt = trainedToday();
   if (c && !c.fin) rows.push(c.doneToday ? `<div class="trow"><span class="ti">${c.C.ic}</span><div class="grow"><b>${h(c.C.n)}</b><br><span class="sm mut">${c.restToday ? 'Hôm nay nghỉ hồi phục.' : `Đã xong ngày ${c.ch.day - 1}/30 hôm nay. ✓`}</span></div></div>`
     : `<div class="trow"><span class="ti">${c.C.ic}</span><div class="grow"><b>${h(c.C.n)} · ngày ${c.ch.day}/30</b><br><span class="sm mut">${h(c.plan.sum)} Khoảng ${mins(c.plan.est)} phút.</span></div></div><button class="btn pri big" id="tdGo">▶ Bắt đầu ngày ${c.ch.day}</button>`);
-  else rows.push(`<div class="trow"><span class="ti">🏠</span><div class="grow"><b>${c?.fin ? 'Đã xong thử thách 30 ngày!' : 'Chưa có thử thách 30 ngày'}</b><br><span class="sm mut">Chọn một thử thách ở tab Tại nhà, hoặc tập nhanh 7 phút ngay.</span></div></div><div class="row"><button class="btn pri grow" id="td7">▶ Toàn thân 7 phút</button><button class="btn grow" data-go="home">Chọn thử thách</button></div>`);
+  else rows.push(`<div class="trow"><span class="ti">🏠</span><div class="grow"><b>${c?.fin ? 'Đã xong thử thách 30 ngày!' : 'Chưa có thử thách 30 ngày'}</b><br><span class="sm mut">Chọn một thử thách ở mục Tại nhà, hoặc tập nhanh 7 phút ngay.</span></div></div><div class="row"><button class="btn pri grow" id="td7">▶ Toàn thân 7 phút</button><button class="btn grow" data-go="home">Chọn thử thách</button></div>`);
   const p = PROGRAMS.find(x => x.id === D.prog.id), gw = weekCount(D.gym), gymToday = D.gym.some(x => dkey(x.t) === today());
   if (p && g.gymWeek && !gymToday && gw < g.gymWeek) { const lastG = D.gym.slice(-1)[0], ago = lastG ? Math.floor((Date.now() - lastG.t) / 864e5) : 9;
     rows.push(`<div class="trow"><span class="ti">🏋️</span><div class="grow"><b>Gym: ${h(p.days[D.prog.day % p.days.length].n)}</b><br><span class="sm mut">Tuần này ${gw}/${g.gymWeek} buổi${ago === 0 ? '' : ago === 1 ? ' · hôm qua đã tập, nên nghỉ nếu còn mỏi' : ''}.</span></div><button class="btn" data-go="gym">Mở</button></div>`); }
   const kw = weekCount(D.runs, x => x.km); if (g.kmWeek && kw < g.kmWeek) rows.push(`<div class="trow"><span class="ti">🏃</span><div class="grow"><b>Chạy bộ</b><br><span class="sm mut">Còn ${num(g.kmWeek - kw, 1)} km để đạt ${g.kmWeek} km tuần này.</span></div><button class="btn" data-go="run">Mở</button></div>`);
   const b = bests(), prs = ['push', 'kpush', 'squat', 'plank', 'pull', 'hang', 'gym'].filter(k => b[k]).slice(0, 4);
-  return `<h1>Hôm nay${PNAME ? ', ' + h(PNAME) : ''}</h1><p class="mut sm">${h(new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }))}</p>
-   <div class="ktiles"><div class="kt ${sk ? 'ok' : 'low'}"><span class="k">Chuỗi ngày tập</span><b>🔥 ${sk}</b><span class="t">${tt ? 'hôm nay đã tập ✓' : sk ? 'tập hôm nay để giữ chuỗi' : 'bắt đầu chuỗi mới hôm nay'}</span></div>
+  return `<div class="ktiles"><div class="kt ${sk ? 'ok' : 'low'}"><span class="k">Chuỗi ngày tập</span><b>🔥 ${sk}</b><span class="t">${tt ? 'hôm nay đã tập ✓' : sk ? 'tập hôm nay để giữ chuỗi' : 'bắt đầu chuỗi mới hôm nay'}</span></div>
     <div class="kt ${tt ? 'ok' : 'mid'}"><span class="k">Rep hôm nay</span><b>${todayReps()}</b><span class="t">/ ${g.reps} rep</span></div></div>
    <div class="card"><h3>Hôm nay tập gì</h3>${rows.join('')}</div>
    ${prs.length ? `<div class="card"><h3>🏆 Kỷ lục của bạn</h3><div class="chips">${prs.map(k => `<span class="tag" style="font-size:14px;padding:6px 10px">${h(b[k].n)}: <b>${h(b[k].txt)}</b></span>`).join('')}</div></div>` : ''}`;
 }
 function bToday() {
-  const g = $('#tdGo'); if (g) g.onclick = () => { const c = chNow(); tab = 'home'; history.replaceState(null, '', '#home'); startPlayer(c.plan, { kind: 'chal', ref: c.ch.id, d: c.ch.day, name: `${c.C.n} · ngày ${c.ch.day}` }); };
-  const q = $('#td7'); if (q) q.onclick = () => { const qq = HM.QUICK[0]; tab = 'home'; history.replaceState(null, '', '#home'); startPlayer(HM.quickPlan(qq, 1, D.home.qadj), { kind: 'quick', ref: qq.id, name: qq.n }); };
+  const g = $('#tdGo'); if (g) g.onclick = () => { const c = chNow(); go('home', true); startPlayer(c.plan, { kind: 'chal', ref: c.ch.id, d: c.ch.day, name: `${c.C.n} · ngày ${c.ch.day}` }); };
+  const q = $('#td7'); if (q) q.onclick = () => { const qq = HM.QUICK[0]; go('home', true); startPlayer(HM.quickPlan(qq, 1, D.home.qadj), { kind: 'quick', ref: qq.id, name: qq.n }); };
 }
 
 // ---------- Gợi ý cá nhân hoá theo kết quả thật ----------
@@ -1464,11 +1522,11 @@ function personal(add) {
   if (ch) { const C = HM.CHAL[ch.id], t = ch.hist.filter(x => x.k === 'test');
     if (t.length >= 2 && t[0].M) { const pc = Math.round((t[t.length - 1].M - t[0].M) / t[0].M * 100); add('tap', `${C.n}: kiểm tra từ ${t[0].M} lên ${t[t.length - 1].M} rep (${pc >= 0 ? '+' : ''}${pc}%).`); }
     const r = (ch.rates || []).slice(-2);
-    if (r.length === 2 && r.every(x => x === 'easy')) add('tap', `Hai buổi gần nhất bạn thấy Dễ: SKHOE đã tự tăng độ khó lên ${Math.round(ch.adj * 100)}%.`);
+    if (r.length === 2 && r.every(x => x === 'easy')) add('tap', `Hai buổi gần nhất bạn thấy Dễ: I-KHOE đã tự tăng độ khó lên ${Math.round(ch.adj * 100)}%.`);
     else if (r.length === 2 && r.every(x => x === 'hard')) add('luu', `Hai buổi gần nhất bạn thấy Khó: đã giảm còn ${Math.round(ch.adj * 100)}%. Ngủ đủ và ăn đủ đạm giúp hồi phục nhanh hơn.`); }
-  const all = [...D.sessions, ...D.gym, ...D.runs, ...D.home.log].map(x => x.t).sort((a, b) => b - a)[0];
-  if (all) { const d = Math.floor((now - all) / 864e5); if (d >= 2) add('tap', `Đã ${d} ngày chưa vận động. Chỉ cần bài Toàn thân 7 phút ở tab Tại nhà để giữ nhịp.`); }
-  const u = usualTime(); if (u) add('tap', `Bạn hay tập vào khoảng ${pad(Math.floor(u.m / 60))}:${pad(u.m % 60)}${D.settings.remind.mode === 'smart' ? ', SKHOE nhắc trước đó 15 phút' : ''}.`);
+  const all = moves().map(x => x.t).sort((a, b) => b - a)[0];
+  if (all) { const d = Math.floor((now - all) / 864e5); if (d >= 2) add('tap', `Đã ${d} ngày chưa vận động. Chỉ cần bài Toàn thân 7 phút ở mục Tại nhà để giữ nhịp.`); }
+  const u = usualTime(); if (u) add('tap', `Bạn hay tập vào khoảng ${pad(Math.floor(u.m / 60))}:${pad(u.m % 60)}${D.settings.remind.mode === 'smart' ? ', I-KHOE nhắc trước đó 15 phút' : ''}.`);
 }
 
 // ---------- Nhắc nhở thông minh ----------
@@ -1481,7 +1539,7 @@ const NUDGE = {
 };
 const nudge = () => NUDGE[D.settings.dialect] || NUDGE.bac;
 function usualTime() {
-  const ts = [...D.sessions, ...D.gym, ...D.runs, ...D.home.log].filter(x => x.t >= dayAgo(30)).map(x => { const d = new Date(x.t - (x.dur || 0) * 1000); return d.getHours() * 60 + d.getMinutes(); });
+  const ts = moves().filter(x => x.t >= dayAgo(30)).map(x => { const d = new Date(x.t - (x.dur || 0) * 1000); return d.getHours() * 60 + d.getMinutes(); });
   if (ts.length < 5) return null; ts.sort((a, b) => a - b); return { m: ts[Math.floor(ts.length / 2)], n: ts.length };
 }
 function remindAt() {
@@ -1495,14 +1553,14 @@ function dayInfo(i) {
   const ch = D.home.ch;
   if (ch && ch.day <= 30) { const dn = ch.day + (ch.last === today() ? i - 1 : i);
     if (dn >= 1 && dn <= 30) { const p = HM.chalDay(ch, dn), C = HM.CHAL[ch.id]; return { rest: p.kind === 'rest', text: p.kind === 'rest' ? `${C.n}: ngày ${dn} nghỉ hồi phục.` : `${C.n} · ngày ${dn}/30: ${p.sum} Khoảng ${mins(p.est)} phút.` }; } }
-  return { rest: false, text: `Mục tiêu ${D.goals.reps} rep mỗi ngày. Bận thì tập Toàn thân 7 phút ở tab Tại nhà.` };
+  return { rest: false, text: `Mục tiêu ${D.goals.reps} rep mỗi ngày. Bận thì tập Toàn thân 7 phút ở mục Tại nhà.` };
 }
 let notifyInit = false;
 async function initNotify() {
   if (!LN) return;
   if (!notifyInit) { notifyInit = true;
     try { await LN.createChannel({ id: 'skhoe-remind', name: 'Nhắc tập', description: 'Nhắc giờ tập và giữ chuỗi ngày tập', importance: 4, vibration: true, visibility: 1 }); } catch {}
-    try { LN.addListener('localNotificationActionPerformed', e => { const go = e?.notification?.extra?.go; if (go && D) { tab = go; history.replaceState(null, '', '#' + go); render(); } setTimeout(() => say(cheer('start')), 600); }); } catch {}
+    try { LN.addListener('localNotificationActionPerformed', e => { const to = e?.notification?.extra?.go; if (to && D) go(to === 'sum' ? 'hom' : to); setTimeout(() => say(cheer('start')), 600); }); } catch {}
   }
   if (D.settings.remind.mode !== 'off' && !D.settings.remind.asked) { D.settings.remind.asked = true; save(); try { await LN.requestPermissions(); } catch {} }
   scheduleReminders();
@@ -1529,7 +1587,7 @@ async function scheduleReminders() {
 let remT = 0;
 function remindLoop() { clearInterval(remT); if (LN) return; remT = setInterval(() => { if (!D) return; const at = remindAt(); if (at == null) return; const d = new Date(), k = dkey(d), cur = d.getHours() * 60 + d.getMinutes();
   if (cur === at && D.lastRemind !== k && !trainedToday()) { D.lastRemind = k; save(); const msg = dayInfo(0).text, t = pick(nudge().go); toast(t + ' ' + msg); say(t + ' ' + msg);
-    try { if (Notification.permission === 'granted') new Notification('SKHOE — ' + t, { body: msg, icon: 'icon-192.png' }); } catch {} } }, 20000); }
+    try { if (Notification.permission === 'granted') new Notification('I-KHOE — ' + t, { body: msg, icon: 'icon-192.png' }); } catch {} } }, 20000); }
 function remindCard() {
   const r = D.settings.remind, u = usualTime(), at = remindAt();
   const info = r.mode === 'off' ? 'Đang tắt nhắc nhở.' : r.mode === 'smart' ? (u ? `Bạn hay tập khoảng ${hm(u.m)} (${u.n} buổi trong 30 ngày) → nhắc lúc ${hm(at)}.` : `Chưa đủ 5 buổi trong 30 ngày để đoán giờ hay tập, tạm nhắc lúc ${hm(at)}.`) : `Nhắc lúc ${hm(at)} mỗi ngày.`;
@@ -1550,7 +1608,7 @@ function bRemind() {
   $('#rstreak').onchange = e => { r.streak = e.target.checked; upd(); };
   $('#rskip').onchange = e => { r.skipRest = e.target.checked; upd(); };
   $('#rtest').onclick = async () => { const t = pick(nudge().go), b = dayInfo(trainedToday() ? 1 : 0).text;
-    if (LN) { try { const p = await LN.requestPermissions(); if (p.display !== 'granted') return toast('Chưa cho phép thông báo: vào Cài đặt Android → Ứng dụng → SKHOE → Thông báo.');
+    if (LN) { try { const p = await LN.requestPermissions(); if (p.display !== 'granted') return toast('Chưa cho phép thông báo: vào Cài đặt Android → Ứng dụng → I-KHOE → Thông báo.');
       await LN.schedule({ notifications: [{ id: 1200, title: t, body: b, schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true }, channelId: 'skhoe-remind', smallIcon: 'ic_stat_skhoe', iconColor: '#E8361E', extra: { go: 'sum' } }] }); toast('Sẽ báo sau 5 giây'); } catch (e) { toast('Lỗi: ' + e.message); } }
     else { try { if (Notification.permission !== 'granted') await Notification.requestPermission(); setTimeout(() => { try { new Notification(t, { body: b, icon: 'icon-192.png' }); } catch {} say(t); }, 5000); toast('Sẽ báo sau 5 giây'); } catch { toast(t + ' ' + b); } } };
 }
@@ -1658,7 +1716,7 @@ function vSet() {
   <div class="card grid2"><label class="f" style="grid-column:1/-1">Tên<input id="pn" value="${h(ix)}" maxlength="30"></label>
    <label class="f">Tuổi<input id="sa" inputmode="numeric" value="${s.profile.age}"></label><label class="f">Giới tính<select id="sx"><option ${s.profile.sex === 'Nam' ? 'selected' : ''}>Nam</option><option ${s.profile.sex === 'Nữ' ? 'selected' : ''}>Nữ</option></select></label>
    <label class="f">Chiều cao (cm)<input id="sh" inputmode="numeric" value="${s.profile.height}"></label><label class="f">Cân nặng (kg)<input id="sw" inputmode="decimal" value="${s.profile.weight}"></label>
-   <button class="btn" id="pswitch">Đổi người tập</button><button class="btn" id="pdel" style="color:var(--red)">Xoá hồ sơ này</button></div>
+   <button class="btn" id="pswitch">Đổi người tập</button><button class="btn" id="pdel" style="color:var(--dan)">Xoá hồ sơ này</button></div>
   ${remindCard()}
   <h2>Giọng đọc</h2>
   <div class="card"><div class="row"><label class="row grow" for="sv"><input type="checkbox" id="sv" ${s.voice ? 'checked' : ''}> Bật giọng đọc</label><button class="btn" id="tv">Nghe thử</button></div>
@@ -1684,21 +1742,21 @@ function vSet() {
    <p class="sm mut" id="benchO">Đo khoảng 10–30 giây, dùng hình vẽ sẵn, không mở camera.</p>
    ${N ? '<p class="sm mut">Máy OPPO hay tắt app chạy nền để tiết kiệm pin. Nếu lời nhắc tập không báo: bấm nút trên, vào mục sử dụng pin và cho phép hoạt động nền (background activity).</p>' : ''}</div>
   <h2>Trợ lý AI (tuỳ chọn)</h2>
-  <div class="card"><p class="sm">Bản tổng hợp hằng ngày ở trang Tổng kết luôn chạy trên máy, không cần mạng. Nút "Phân tích sâu" dùng Google Gemini (gói miễn phí) với khoá API của chính bạn.</p>
+  <div class="card"><p class="sm">Bản tổng hợp hằng ngày ở trang Thống kê luôn chạy trên máy, không cần mạng. Nút "Phân tích sâu" dùng Google Gemini (gói miễn phí) với khoá API của chính bạn.</p>
    <ol class="sm"><li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>, đăng nhập Google, bấm "Create API key".</li><li>Sao chép khoá, dán vào ô dưới, bấm "Lưu và kiểm tra".</li></ol>
    <form id="gk" class="row"><input id="gkey" type="password" class="grow" placeholder="${s.gemKey ? 'Đã lưu khoá (dán khoá mới để thay)' : 'Khoá API Gemini'}" autocomplete="off" aria-label="Khoá API Gemini"><button class="btn pri">Lưu và kiểm tra</button></form>
    <p class="sm mut" id="gkst">${s.gemKey ? 'Đã có khoá' + (s.gemModel ? ' · phân tích: ' + h(s.gemModel) + (s.gemLite ? ' · tính nhanh: ' + h(s.gemLite) : '') : '') : 'Chưa có khoá.'}</p>${s.gemKey ? '<button class="btn" id="gdel">Xoá khoá</button>' : ''}
    <p class="note">Khi bấm "Phân tích sâu", app chỉ gửi số liệu tóm tắt (tuổi, giới tính, cân nặng, mục tiêu, số rep, buổi tập, calo…), không gửi tên, ảnh hay vị trí. Theo <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">điều khoản Gemini API</a>, nội dung gửi qua gói miễn phí có thể được Google dùng để cải thiện sản phẩm và có thể được người xem xét. Khoá được lưu mã hoá trên máy.</p></div>
   <h2>Sao lưu và chuyển sang máy mới</h2>
-  <div class="card"><p class="sm">Tạo tệp sao lưu cho hồ sơ <b>${h(ix)}</b>, mã hoá AES-256-GCM bằng mật khẩu riêng (tối thiểu 10 ký tự). Trên máy mới: cài SKHOE, tạo hồ sơ, rồi nhập tệp và mật khẩu. Không ai đọc được tệp nếu không có mật khẩu.</p>
+  <div class="card"><p class="sm">Tạo tệp sao lưu cho hồ sơ <b>${h(ix)}</b>, mã hoá AES-256-GCM bằng mật khẩu riêng (tối thiểu 10 ký tự). Trên máy mới: cài I-KHOE, tạo hồ sơ, rồi nhập tệp và mật khẩu. Không ai đọc được tệp nếu không có mật khẩu.</p>
    <form id="ex" class="row"><input id="xp" type="password" minlength="10" required placeholder="Mật khẩu sao lưu" aria-label="Mật khẩu sao lưu" class="grow" autocomplete="new-password"><button class="btn pri">Tạo tệp</button></form>
    <div id="exOut"></div>
    <form id="im" class="grid2" style="margin-top:12px"><label class="f">Tệp sao lưu<input type="file" id="if" accept=".json,.bu,application/json"></label><label class="f">hoặc dán nội dung<textarea id="it" rows="2"></textarea></label><label class="f">Mật khẩu<input id="ip" type="password" required></label><button class="btn">Khôi phục vào hồ sơ này</button></form></div>
   <h2>Quyền riêng tư</h2>
   <div class="card sm"><ul><li>Không cần PIN hay vân tay: mở app là tập. Đổi lại, ai cầm được điện thoại đang mở khoá cũng xem được dữ liệu trong app. Hãy dùng khoá màn hình của điện thoại.</li><li>Dữ liệu từng hồ sơ nằm trên máy, mã hoá AES-256-GCM bằng ${isNative ? 'khoá trong Android Keystore (chip bảo mật của máy)' : 'khoá không xuất được của trình duyệt'}. Android không sao lưu dữ liệu app này ra ngoài.</li><li>Không máy chủ, không tài khoản, không quảng cáo, không theo dõi. Ảnh camera chỉ xử lý trong bộ nhớ, không ghi lại. Micro chỉ mở khi bạn bấm thu giọng; bản thu mã hoá trên máy.</li></ul>
-   <button class="btn" id="wipe" style="color:var(--red)">Xoá toàn bộ dữ liệu của mọi hồ sơ</button></div>
+   <button class="btn" id="wipe" style="color:var(--dan)">Xoá toàn bộ dữ liệu của mọi hồ sơ</button></div>
   <h2>Giới thiệu</h2>
-  <div class="card sm"><p>SKHOE ${isNative ? 'bản app Android' : 'bản web'}. Nhận diện tư thế: <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js" target="_blank" rel="noopener noreferrer">MediaPipe Pose Landmarker</a> và Face Detector (Google), chạy trên máy.</p>
+  <div class="card sm"><p>I-KHOE ${isNative ? 'bản app Android' : 'bản web'}. Nhận diện tư thế: <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js" target="_blank" rel="noopener noreferrer">MediaPipe Pose Landmarker</a> và Face Detector (Google), chạy trên máy.</p>
    <p>Đồng hồ Huawei: kết nối trực tiếp cần <a href="https://developer.huawei.com/consumer/en/hms/huaweihealth/" target="_blank" rel="noopener noreferrer">Huawei Health Kit</a>, sẽ làm ở giai đoạn sau. Hiện nhập tay hoặc nhập tệp GPX/TCX.</p></div>`;
 }
 // Bảng cấu hình: đọc ngay trên máy, chỉ hiện trên màn hình, không gửi đi đâu.
@@ -1777,7 +1835,7 @@ function bSet() {
     catch (err) { lbl('#gkst', 'Không dùng được khoá: ' + err.message); } };
   const gd = $('#gdel'); if (gd) gd.onclick = () => { s.gemKey = ''; s.gemModel = ''; s.gemLite = undefined; save(); render(); };
   $('#ex').onsubmit = async e => { e.preventDefault(); const txt = await V.exportBackup({ ...D, settings: { ...D.settings, gemKey: '', voiceFrom: '' }, _voice: await V.allVoice(PID) }, $('#xp').value); $('#xp').value = '';
-    const name = `skhoe-saoluu-${dkey(Date.now())}.json`; let dl = false;
+    const name = `ikhoe-saoluu-${dkey(Date.now())}.json`; let dl = false;
     let where = ''; if (N) { try { where = (await N.saveFile({ name, text: txt })).path; dl = true; } catch (e) { toast(e.message); } }
     else try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; document.body.append(a); a.click(); a.remove(); dl = !inFrame; } catch {}
     $('#exOut').innerHTML = `<p class="sm">${dl ? 'Đã lưu tệp ' + h(where || name) + '. ' : ''}${txt.length > 1e6 ? `Tệp có kèm giọng thu, nặng ${num(txt.length / 1048576, 1)} MB.</p>` : `Bạn cũng có thể sao chép nội dung đã mã hoá:</p><div class="row"><button class="btn" id="cpy">Sao chép</button><span class="sm mut">${num(txt.length / 1024, 1)} KB</span></div>`}`;
@@ -1798,5 +1856,5 @@ function confirmDlg(msg, ok) {
 // ---------- Khởi động ----------
 if (!isNative && 'serviceWorker' in navigator && !inFrame && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if ('speechSynthesis' in window) speechSynthesis.getVoices();
-lockScreen().catch(e => { app.innerHTML = `<p style="padding:20px">Không khởi động được: ${h(e.message)}</p>`; });
+ready.then(lockScreen).catch(e => { app.innerHTML = `<p style="padding:20px">Không khởi động được: ${h(e.message)}</p>`; });
 }

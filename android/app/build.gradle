@@ -36,6 +36,14 @@ android {
             }
         }
     }
+    // Bộ bài thở có tiếng dẫn chỉ ghép ở bản cài riêng của chủ app (thư mục nằm ngoài kho này)
+    def xi = System.getenv("IKHOE_XI")
+    if (xi) {
+        sourceSets.main.assets.srcDir "$xi/assets"
+        sourceSets.main.res.srcDir "$xi/res"
+        sourceSets.release.manifest.srcFile "$xi/AndroidManifest.xml"
+        androidResources { noCompress += ['pcm', 'wav', 'mp3', 'ogg', 'm4a'] }
+    }
     buildTypes {
         release {
             def ks = System.getenv("BU_KEYSTORE_FILE")

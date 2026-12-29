@@ -1,4 +1,4 @@
-// SKHOE — Giọng thật: người dùng tự thu số đếm và câu nói, app ghép các đoạn thu lại thành câu.
+// I-KHOE — Giọng thật: người dùng tự thu số đếm và câu nói, app ghép các đoạn thu lại thành câu.
 // Bản thu là PCM 16-bit một kênh, mã hoá bằng khoá máy trong store.js, không gửi đi đâu.
 import * as V from './store.js';
 

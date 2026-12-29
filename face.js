@@ -1,4 +1,4 @@
-// SKHOE — đếm chống đẩy bằng khoảng cách từ mặt tới camera trước.
+// I-KHOE — đếm chống đẩy bằng khoảng cách từ mặt tới camera trước.
 // Mặt càng gần máy thì khuôn mặt trong hình càng to: mặt đi xuống (to dần), dừng, rồi đi lên (nhỏ dần) = 1 rep.
 // Dùng MediaPipe Face Detector (BlazeFace, 0,2 MB), nhẹ hơn nhiều so với nhận diện cả người. Chỉ tìm vị trí khuôn mặt, không nhận ra là ai, không lưu hình.
 let det = null, loading = null, rot = 0, miss = 0;

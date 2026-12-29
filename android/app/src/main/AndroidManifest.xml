@@ -26,6 +26,20 @@
 
         </activity>
 
+        <!-- Health Connect bắt buộc có màn giải thích quyền riêng tư: Android 13 trở xuống gọi thẳng, Android 14 trở lên gọi qua alias -->
+        <activity android:name=".HealthPrivacyActivity" android:exported="true" android:theme="@style/AppTheme">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias android:name=".HealthPrivacyAlias" android:exported="true" android:targetActivity=".HealthPrivacyActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -48,12 +62,24 @@
     <!-- Micro: chỉ mở khi người dùng bấm thu giọng thật trong Cài đặt -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Health Connect: CHỈ ĐỌC số liệu đồng hồ, xin quyền khi người dùng bấm Kết nối ở mục Đồng hồ -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false" />
 
     <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+        <package android:name="com.huawei.health" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

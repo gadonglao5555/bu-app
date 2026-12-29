@@ -1176,7 +1176,7 @@ function vRun() {
    <div class="row" style="margin-top:12px">${!run.on ? '<button class="btn pri grow" id="rgo">Bắt đầu chạy (GPS)</button>' : `<button class="btn grow" id="rpause">${run.paused ? 'Tiếp tục' : 'Tạm dừng'}</button><button class="btn pri grow" id="rstop">Kết thúc và lưu</button>`}</div>
    <p class="sm mut" id="rmsg">Giữ màn hình mở khi chạy: bản web không ghi GPS được khi tắt màn hình. Mỗi km sẽ đọc to tốc độ nếu bật giọng nói.</p></div>
   <h2>Thêm từ đồng hồ Huawei</h2>
-  <div class="card"><p class="sm">Bước chân, giấc ngủ và nhịp tim cả ngày được đọc tự động ở mục Đồng hồ. Riêng từng buổi chạy hiện có hai cách: nhập tay chỉ số trên đồng hồ, hoặc nhập tệp GPX/TCX nếu bạn xuất được buổi chạy ra tệp.</p>
+  <div class="card"><p class="sm">Bước chân, giấc ngủ và nhịp tim cả ngày được đọc tự động ở mục Kho sức khoẻ (trong Hôm nay). Buổi chạy đồng hồ đã ghi cũng nằm ở đó. Muốn tính vào thống kê chạy bộ thì nhập tay chỉ số trên đồng hồ, hoặc nhập tệp GPX/TCX nếu bạn xuất được buổi chạy ra tệp.</p>
    <form id="rman" class="grid2"><label class="f">Ngày giờ<input type="datetime-local" id="mt" required></label><label class="f">Quãng đường (km)<input id="mk" inputmode="decimal" required></label>
    <label class="f">Thời gian (phút)<input id="mm" inputmode="decimal" required></label><label class="f">Nhịp tim TB (bpm)<input id="mh" inputmode="numeric"></label>
    <label class="f">Calo (kcal)<input id="mc" inputmode="numeric"></label><label class="f">Nguồn<select id="ms"><option value="huawei">Đồng hồ Huawei</option><option value="manual">Nhập tay khác</option></select></label>
@@ -1758,7 +1758,7 @@ function vSet() {
    <button class="btn" id="wipe" style="color:var(--dan)">Xoá toàn bộ dữ liệu của mọi hồ sơ</button></div>
   <h2>Giới thiệu</h2>
   <div class="card sm"><p>I-KHOE ${isNative ? 'bản app Android' : 'bản web'}. Nhận diện tư thế: <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js" target="_blank" rel="noopener noreferrer">MediaPipe Pose Landmarker</a> và Face Detector (Google), chạy trên máy.</p>
-   <p>Đồng hồ: bước chân, giấc ngủ, nhịp tim đọc từ Health Connect (chỉ đọc, lưu trên máy). Buổi chạy nhập tay hoặc nhập tệp GPX/TCX.</p></div>`;
+   <p>Đồng hồ: bước chân, giấc ngủ, nhịp tim, bài tập đọc từ Health Connect (chỉ đọc, lưu trên máy). Buổi chạy nhập tay hoặc nhập tệp GPX/TCX.</p></div>`;
 }
 // Bảng cấu hình: đọc ngay trên máy, chỉ hiện trên màn hình, không gửi đi đâu.
 async function devRows() {

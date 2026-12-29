@@ -345,7 +345,7 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
   }
 
   /* ---------- Gắn nút ---------- */
-  const TITLE = { hom: ['Hôm nay', () => date()], diem: ['Điểm vận động', () => dDay ? new Date(dayAt(dDay)).toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' }) : 'Hôm nay'], tho: ['Thở', () => 'Chọn một bài để bắt đầu'], vd: ['Vận động', () => 'Chọn môn để tập hoặc ghi lại'], kt: ['Hướng dẫn', () => 'Mở lại lúc nào cũng được'], tkt: ['Thống kê thở', () => ''], kho: ['Kho tiếng', () => 'Bài thiền có lời dẫn'], dh: ['Đồng hồ', () => 'Qua Health Connect'] };
+  const TITLE = { hom: ['Hôm nay', () => date()], diem: ['Điểm vận động', () => dDay ? new Date(dayAt(dDay)).toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' }) : 'Hôm nay'], tho: ['Thở', () => 'Chọn một bài để bắt đầu'], vd: ['Vận động', () => 'Chọn môn để tập hoặc ghi lại'], kt: ['Hướng dẫn', () => 'Mở lại lúc nào cũng được'], tkt: ['Thống kê thở', () => ''], kho: ['Kho tiếng', () => 'Bài thiền có lời dẫn'], dh: ['Kho sức khoẻ', () => 'Số liệu từ đồng hồ'] };
   const split = t => { const [m, k] = t.split('-'); return ['g', 'h', 'p'].includes(m) && BR[k] ? [m, k] : [t, '']; };
   const has = t => !!V[t] || !!split(t)[1];
   /** Bài đã chọn "bỏ qua hướng dẫn" thì vào thẳng. Trả tên màn cần mở, hoặc '' nếu đã mở bộ bài có tiếng dẫn. */

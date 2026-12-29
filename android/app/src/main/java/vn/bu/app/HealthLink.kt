@@ -9,6 +9,7 @@ import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
@@ -16,6 +17,7 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.getcapacitor.JSArray
@@ -41,7 +43,7 @@ object HealthLink {
     private val TYPES: Map<String, KClass<out Record>> = linkedMapOf(
         "steps" to StepsRecord::class, "sleep" to SleepSessionRecord::class, "hr" to HeartRateRecord::class,
         "rest" to RestingHeartRateRecord::class, "km" to DistanceRecord::class, "kcal" to ActiveCaloriesBurnedRecord::class,
-        "spo2" to OxygenSaturationRecord::class)
+        "spo2" to OxygenSaturationRecord::class, "ex" to ExerciseSessionRecord::class)
 
     interface Done { fun ok(r: JSObject); fun err(e: Exception) }
     private fun run(d: Done, f: suspend () -> JSObject) {
@@ -114,9 +116,27 @@ object HealthLink {
             pages(hc, OxygenSaturationRecord::class, TimeRangeFilter.between(from.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()))
                 .groupBy { it.time.atZone(zone).toLocalDate() }.forEach { (k, l) -> day(k).put("spo2", l.map { it.percentage.value }.average()); l.forEach { src += it.metadata.dataOrigin.packageName } }
         }
+        val ex = JSArray()
+        if (can(ExerciseSessionRecord::class)) {
+            val m2 = mutableSetOf<AggregateMetric<*>>()
+            if (can(DistanceRecord::class)) m2 += DistanceRecord.DISTANCE_TOTAL
+            if (can(ActiveCaloriesBurnedRecord::class)) m2 += ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL
+            if (can(HeartRateRecord::class)) m2 += setOf(HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX)
+            for (s in pages(hc, ExerciseSessionRecord::class, TimeRangeFilter.between(from.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()))) {
+                val v = JSObject(); v.put("id", s.metadata.id); v.put("t", s.startTime.toEpochMilli()); v.put("sec", Duration.between(s.startTime, s.endTime).seconds)
+                v.put("type", ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[s.exerciseType] ?: "other"); s.title?.let { v.put("title", it) }
+                if (m2.isNotEmpty() && s.endTime > s.startTime) {
+                    val a = hc.aggregate(AggregateRequest(m2, TimeRangeFilter.between(s.startTime, s.endTime), setOf(s.metadata.dataOrigin)))
+                    a[DistanceRecord.DISTANCE_TOTAL]?.let { v.put("km", it.inKilometers) }
+                    a[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.let { v.put("kcal", it.inKilocalories) }
+                    a[HeartRateRecord.BPM_AVG]?.let { v.put("hr", it) }; a[HeartRateRecord.BPM_MIN]?.let { v.put("hrMin", it) }; a[HeartRateRecord.BPM_MAX]?.let { v.put("hrMax", it) }
+                }
+                ex.put(v); src += s.metadata.dataOrigin.packageName
+            }
+        }
         val out = JSObject(); val dj = JSObject(); days.forEach { (k, v) -> dj.put(k.toString(), v) }
         val sj = JSArray(); src.forEach { sj.put(appName(ctx, it)) }
-        out.put("from", from.toString()); out.put("days", dj); out.put("sources", sj); out
+        out.put("from", from.toString()); out.put("days", dj); out.put("sources", sj); out.put("ex", ex); out
     }
 
     private suspend fun <T : Record> pages(hc: HealthConnectClient, c: KClass<T>, t: TimeRangeFilter): List<T> {

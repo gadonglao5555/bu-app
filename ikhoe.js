@@ -1,3 +1,4 @@
+import * as SC from './score.js';
 // I-KHOE: màn chính 6 ô, Hôm nay (mục tiêu, lịch sử), Thở, Vận động. Hình vẽ là đồ vật, không có hình người.
 const svg=(vb,s,c='')=>`<svg class="${c}" viewBox="${vb}" aria-hidden="true" fill="none">${s}</svg>`;
 /* ---------- Hình vẽ ---------- */
@@ -84,7 +85,7 @@ const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + 
 /** c: những thứ lấy từ app.js { D(), pid(), h, uid, dkey, save, toast, go, render, app, items, N, wake, histList, streak, chal, PNAME(), PCOL() } */
 export function create(c) {
   const { h: esc, app } = c, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-  let xi = false, hf = '', R = null, tk = 0;
+  let xi = false, dDay = 0, aiOn = false, hf = '', R = null, tk = 0;
   const IK = () => { const D = c.D(); return D.ik && D.ik.xiMax ? D.ik : (D.ik = { skip: {}, opt: {}, snd: true, goals: [], d: '', xiMax: {}, ...D.ik }); };
 
   /* ---------- Mục tiêu ngày: tiến độ luôn tính lại từ lịch sử, nên xoá hay thêm buổi đều khớp ---------- */
@@ -184,14 +185,47 @@ export function create(c) {
   const date = () => { const s = new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
   const pic = k => `<div class="pic">${svg('0 0 100 100', ART[k])}</div>`;
   const icon = (k, cls) => `<div class="ic ${cls}">${svg('-8 -8 116 116', ART[k] || ART.note)}</div>`;
+  /* ---------- Điểm vận động (score.js) ---------- */
+  const prof = () => c.D().settings.profile, scoreOf = (t, L = c.items()) => SC.score(L, t, prof().age || 30);
+  const pt = v => String(v).replace('.', ',');
+  const dial = r => svg('0 0 100 100', `<circle cx="50" cy="50" r="40" stroke="#12704a" stroke-opacity=".16" stroke-width="11"/><circle cx="50" cy="50" r="40" stroke="#12704a" stroke-width="11" stroke-linecap="round" pathLength="100" stroke-dasharray="${r.total * 10} 100" ${r.total ? '' : 'stroke-opacity="0"'} transform="rotate(-90 50 50)"/><text x="50" y="57" text-anchor="middle" font-size="30" font-weight="800" fill="#0b3d28" font-family="inherit">${pt(r.total)}</text><text x="50" y="72" text-anchor="middle" font-size="12" fill="#0b3d28" font-family="inherit">trên 10</text>`);
+  const dayAt = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d.getTime(); };
+  const scoreCard = () => { const r = scoreOf(Date.now()); return `<button class="sc" id="scGo">${dial(r)}<div><small>Điểm vận động</small><b>${r.level}</b><p>${r.note}</p></div><span class="go">${ico('back')}</span></button>`; };
+  // Tên bài gửi cho AI chỉ lấy tên chung của môn, không gửi tên người dùng tự đặt
+  const actsOf = t => dayItems(c.dkey(t)).filter(i => i.ty !== 'other').map(i => { const [a, v] = amount(i), r = SC.rate(i); return { bai: { squat: 'Squat', situp: 'Gập bụng' }[a] || ACT[a]?.[0] || a, luong: Math.round(v * 10) / 10, don_vi: ACT[a]?.[1] || 'rep', cuong_do: ['nhẹ', 'vừa', 'mạnh'][r.f] }; });
+  function aiScore() {
+    if (aiOn) return; const n = dDay, t = dayAt(n), k = c.dkey(t);
+    c.consent(async () => {
+      if (aiOn) return; aiOn = true; const D = c.D(), r = scoreOf(t), out = $('#scAi'), b = $('#scGoAi'); if (b) { b.disabled = true; b.textContent = 'AI đang viết…'; } let err = '';
+      try {
+        const x = (await c.gemini(SC.prompt(r, actsOf(t), prof(), !n), { fast: true, max: 400 })).replace(/[*#]/g, '').trim().slice(0, 600);
+        if (D === c.D()) { const S = IK(); S.ai = { ...S.ai, [k]: { x, s: SC.sig(r) } }; Object.keys(S.ai).sort().slice(0, -60).forEach(d => delete S.ai[d]); c.save(); }
+      } catch (e) { err = e.message; }
+      aiOn = false; if (c.tab() !== 'diem' || D !== c.D()) return; c.render(); if (err) $('#scAi').innerHTML = `<p class="err">Chưa nhận xét được: ${esc(err)}</p>`;
+    });
+  }
   const V = {
+    diem() {
+      const L = c.items(), t = dayAt(dDay), r = scoreOf(t, L), k = c.dkey(t), a = IK().ai?.[k], old = a && a.s !== SC.sig(r);
+      const days = Array.from({ length: 7 }, (_, i) => { const n = 6 - i, u = dayAt(n), s = scoreOf(u, L), d = new Date(u); return `<button data-day="${n}" aria-pressed="${n === dDay}" aria-label="${d.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' })}: ${pt(s.total)} điểm"><em>${pt(s.total)}</em><span class="col"><i style="height:${s.total * 10}%"></i></span><small>${n ? ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][d.getDay()] : 'Nay'}</small></button>`; }).join('');
+      return `<section class="sc big">${dial(r)}<div><b>${r.level}</b><p>${r.note}</p></div></section>
+<div class="wk" role="group" aria-label="Điểm 7 ngày qua">${days}</div>
+<h2>Vì sao ${pt(r.total)} điểm</h2>${r.parts.map(p => `<div class="sp"><div class="top"><b>${p.n}</b><b>${pt(p.p)}/${p.max}</b></div><div class="bar"><i style="width:${p.p / p.max * 100}%"></i></div><small>${Math.round(p.v)} trên ${Math.round(p.t)} ${p.u}</small></div>`).join('')}
+${r.day.est ? '<p class="mut sm">Có buổi tự điền thiếu thời gian nên số phút được ước lượng.</p>' : ''}${r.day.light >= 1 ? `<p class="mut sm">${Math.round(r.day.light)} phút thở, thiền, giãn cơ hoặc đi rất chậm vẫn tốt cho bạn, nhưng dưới 3 MET nên không tính điểm.</p>` : ''}
+<h2>AI nhận xét</h2><div id="scAi">${a ? `<p class="tip g">${esc(a.x)}</p>${old ? '<p class="mut sm">Bạn đã ghi thêm sau lời nhận xét này.</p>' : ''}` : '<p class="mut">AI đọc số liệu trong ngày và góp ý hai câu ngắn. Điểm do app tính, AI không đổi điểm.</p>'}</div>
+${a && !old ? '' : `<button class="btn ai wide" id="scGoAi" style="margin-top:12px" ${aiOn ? 'disabled' : ''}>${aiOn ? 'AI đang viết…' : a ? 'Nhận xét lại' : 'Nhờ AI nhận xét'}</button>`}
+<details class="how2"><summary>Cách tính điểm</summary><p>${r.kid ? 'Mốc cho tuổi 5 đến 17: trung bình 60 phút vận động vừa tới mạnh mỗi ngày; ít nhất 3 ngày mỗi tuần có bài sức bền mạnh và bài khoẻ cơ, xương.' : 'Mốc cho người lớn: mỗi tuần ít nhất 150 phút sức bền mức vừa (hoặc 75 phút mức mạnh) và 2 ngày tập sức mạnh. App chia 150 phút cho 7 ngày, được khoảng 21 phút mỗi ngày.'}</p>
+<p><b>Phút quy đổi:</b> 1 phút mức mạnh (chạy, nhảy dây, đạp xe) tính bằng 2 phút mức vừa (đi bộ nhanh, gym, chống đẩy). Mức vừa là từ 3 tới dưới 6 MET, mức mạnh từ 6 MET. MET (metabolic equivalent) là số lần năng lượng tiêu hao so với lúc ngồi yên.</p>
+<p>Các nguồn dưới đây đặt mốc chủ yếu theo tuần và không có thang điểm ngày. Cách chia 6, 2 và 2 điểm là của app, chỉ để theo dõi, không phải đánh giá y khoa. Phút tập sức mạnh được cộng vào phần trong ngày, còn phần sức bền chỉ tính đi bộ, chạy và cardio. Ngày tập sức mạnh là ngày có từ 5 phút hoặc 20 rep. Mục "Việc khác" chưa được tính.</p></details>
+<div class="src">Nguồn: ${SC.SRC.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>`).join(', ')}</div>`;
+    },
     nha() {
       const L = goals(), left = L.filter(x => x.done < x.g.v).length, D = c.D(), nt = (D.notes || []).length;
       return `<div class="grid">${tile('hom', 'ta', ring(pct(L)), 'Hôm nay', !L.length ? 'Đặt mục tiêu' : left ? `Còn ${left} mục tiêu` : 'Đã xong mục tiêu')}${tile('tho', 'tb', art('breath'), 'Thở', 'Bài thở và thiền')}${tile('vd', 'tc', art('move'), 'Vận động', 'Đếm rep, gym, chạy')}${tile('body', 'td', art('body'), 'Chỉ số cơ thể', 'Cân nặng, vòng đo')}${tile('food', 'te', art('food'), 'Dinh dưỡng', 'Sổ ăn, calo, đạm')}${tile('note', 'tf', art('note'), 'Ghi chú', nt ? `${nt} ghi chú` : 'Điều quan trọng')}</div>`;
     },
     hom() {
       const L = goals(), p = pct(L), n = L.filter(x => x.done >= x.g.v).length, [why, sug] = plan(), m = IK().goals.find(g => g.main), sk = c.streak();
-      return `<section class="prog">${ring(p, '')}<div><b>${!L.length ? 'Chưa có mục tiêu' : n === L.length ? 'Xong hết mục tiêu hôm nay' : `Đã xong ${n} trên ${L.length} mục tiêu`}</b><p>${sk > 1 ? `Chuỗi ${sk} ngày liên tục có vận động.` : 'Bài nào tập xong sẽ tự cộng vào đây.'}</p></div></section>
+      return `<section class="prog">${ring(p, '')}<div><b>${!L.length ? 'Chưa có mục tiêu' : n === L.length ? 'Xong hết mục tiêu hôm nay' : `Đã xong ${n} trên ${L.length} mục tiêu`}</b><p>${sk > 1 ? `Chuỗi ${sk} ngày liên tục có vận động.` : 'Bài nào tập xong sẽ tự cộng vào đây.'}</p></div></section>${scoreCard()}
 <section class="tip"><p>${why}</p><div class="chips">${sug.map(([a, v]) => `<button class="chip" data-sug="${a},${v}" aria-pressed="${!!m && m.a === a}">${ACT[a][0]} ${nf(v)} ${ACT[a][1]}</button>`).join('')}</div></section>${c.chal()}
 <h2>Mục tiêu</h2>${L.map(({ g, done: d }, i) => `<div class="goal">${icon(ART[g.a] ? g.a : 'note', ACT[g.a]?.[2] || 'td')}<div><div class="top">${esc(nameOf(g))}<span>${nf(d)}/${nf(g.v)} ${esc(unitOf(g))}</span></div><div class="bar"><i style="width:${Math.min(100, d / g.v * 100)}%"></i></div></div><button class="sq ${d >= g.v ? 'on' : ''}" data-goal="${i}" aria-label="Cập nhật ${esc(nameOf(g))}">${d >= g.v ? ico('ok') : '+'}</button></div>`).join('')}
 <button class="btn soft wide" id="newGoal" style="margin-top:14px">Tự điền mục tiêu</button>
@@ -306,7 +340,7 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
   }
 
   /* ---------- Gắn nút ---------- */
-  const TITLE = { hom: ['Hôm nay', () => date()], tho: ['Thở', () => 'Chọn một bài để bắt đầu'], vd: ['Vận động', () => 'Chọn môn để tập hoặc ghi lại'], kt: ['Hướng dẫn', () => 'Mở lại lúc nào cũng được'], tkt: ['Thống kê thở', () => ''], kho: ['Kho tiếng', () => 'Bài thiền có lời dẫn'] };
+  const TITLE = { hom: ['Hôm nay', () => date()], diem: ['Điểm vận động', () => dDay ? new Date(dayAt(dDay)).toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' }) : 'Hôm nay'], tho: ['Thở', () => 'Chọn một bài để bắt đầu'], vd: ['Vận động', () => 'Chọn môn để tập hoặc ghi lại'], kt: ['Hướng dẫn', () => 'Mở lại lúc nào cũng được'], tkt: ['Thống kê thở', () => ''], kho: ['Kho tiếng', () => 'Bài thiền có lời dẫn'] };
   const split = t => { const [m, k] = t.split('-'); return ['g', 'h', 'p'].includes(m) && BR[k] ? [m, k] : [t, '']; };
   const has = t => !!V[t] || !!split(t)[1];
   /** Bài đã chọn "bỏ qua hướng dẫn" thì vào thẳng. Trả tên màn cần mở, hoặc '' nếu đã mở bộ bài có tiếng dẫn. */
@@ -321,6 +355,7 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
     $$('[data-sug]').forEach(b => b.onclick = () => { const [a, v] = b.dataset.sug.split(','), i = S.goals.findIndex(g => g.main), n = { a, v: +v, main: 1 }; if (i >= 0) S.goals[i] = n; else S.goals.unshift(n); c.save(); c.render(); });
     $$('[data-goal]').forEach(b => b.onclick = () => { const g = S.goals[b.dataset.goal]; entry(g.a, { g, v: Math.max(g.a === 'run' ? .5 : 1, Math.round((g.v - done(g)) * 10) / 10) }); });
     $$('[data-f]').forEach(b => b.onclick = () => { hf = b.dataset.f; c.render(); }); $$('[data-show]').forEach(b => b.onchange = () => { S.skip[b.dataset.show] = !b.checked; c.save(); });
+    on('#scGo', () => { dDay = 0; c.go('diem'); }); on('#scGoAi', aiScore); $$('[data-day]').forEach(b => b.onclick = () => { dDay = +b.dataset.day; const y = scrollY; c.render(); scrollTo(0, y); });
     on('#newGoal', () => goalForm()); const sk = $('#skip'); if (sk) sk.onchange = () => { S.skip[k] = sk.checked; c.save(); };
     on('#ktXi', () => ktRun('soundsFromXi', 'Đang chép tiếng từ app Xi…')); on('#ktPick', () => ktRun('soundsPick', 'Đang chờ bạn chọn tệp, chọn xong app sẽ chép vào…'));
     on('#toSet', () => start(k)); on('#mute', () => { S.snd = !S.snd; c.save(); $('#mute').innerHTML = ico(S.snd ? 'on' : 'off'); });

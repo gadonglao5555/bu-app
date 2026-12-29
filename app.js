@@ -183,7 +183,7 @@ function leave(t) {
   if (t !== 'lich') hist.sel = null;
   K.stop();
 }
-const K = IKH.create({ D: () => D, pid: () => PID, tab: () => tab, h, uid, dkey, save, toast, go, render: () => render(), app, items: () => histItems(), histList: (a, b) => histList(a, b), streak: () => streak(), chal: () => chalRow(), get N() { return N; }, wake: on => wake(on),
+const K = IKH.create({ D: () => D, pid: () => PID, tab: () => tab, h, uid, dkey, save, toast, go, render: () => render(), app, items: () => histItems(), histList: (a, b) => histList(a, b), streak: () => streak(), chal: () => chalRow(), get N() { return N; }, wake: on => wake(on), gemini: (p, o) => gemini(p, o), consent: f => withAIConsent(f),
   count: type => { if (cam.on) return; cam.type = type; if (type === 'pushup' && cam.mode === 'ai') cam.mode = 'dist'; go('ai'); } });
 async function start() {
   const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0];

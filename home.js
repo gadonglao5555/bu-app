@@ -1,4 +1,4 @@
-// SKHOE — Tập tại nhà: thư viện bài không dụng cụ, thử thách 30 ngày tự tăng độ khó, bài nhanh có hẹn giờ.
+// I-KHOE — Tập tại nhà: thư viện bài không dụng cụ, thử thách 30 ngày tự tăng độ khó, bài nhanh có hẹn giờ.
 // Phần này chỉ có dữ liệu và tính toán (không đụng giao diện), để app.js dựng màn hình.
 
 // ---------- Thư viện bài tại nhà ----------

@@ -1,4 +1,4 @@
-// SKHOE — đếm rep bằng AI nhận diện tư thế (MediaPipe Pose Landmarker), chạy hoàn toàn trên máy.
+// I-KHOE — đếm rep bằng AI nhận diện tư thế (MediaPipe Pose Landmarker), chạy hoàn toàn trên máy.
 // Không gửi hình ảnh đi đâu: mô hình + WASM nằm cùng thư mục ứng dụng.
 let landmarker = null, loading = null;
 

@@ -37,7 +37,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * Cầu nối gốc của SKHOE:
+ * Cầu nối gốc của I-KHOE:
  *  - Cảm biến tiệm cận (proximity sensor) để đếm chống đẩy khi máy đặt dưới đất.
  *  - Cảm biến ánh sáng (đo liên tục) để đếm khi máy đặt trước mặt.
  *  - Khoá máy: khoá dữ liệu được bọc bởi Android Keystore, không cần PIN/vân tay.
@@ -107,6 +107,23 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
             getActivity().startActivity(i);
             call.resolve();
         } catch (Exception e) { call.reject("Không mở được cài đặt: " + e.getMessage()); }
+    }
+
+    // ---------- Bộ bài thở có tiếng dẫn (chỉ có trong bản cài riêng) ----------
+    @PluginMethod
+    public void openBreath(PluginCall call) {
+        if (!BreathLink.available()) { call.reject("Bản này không kèm bộ bài thở có tiếng dẫn"); return; }
+        try { BreathLink.open(getActivity(), call.getString("screen", "chinh")); call.resolve(); }
+        catch (Exception e) { call.reject("Không mở được bài thở: " + e.getMessage()); }
+    }
+
+    @PluginMethod
+    public void breathLogs(PluginCall call) {
+        JSObject r = new JSObject();
+        boolean ok = BreathLink.available();
+        r.put("available", ok);
+        if (ok) for (String[] kv : BreathLink.logs(getContext())) r.put(kv[0], kv[1]);
+        call.resolve(r);
     }
 
     // ---------- Cảm biến tiệm cận ----------
@@ -208,7 +225,7 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         });
     }
 
-    // ---------- Lưu tệp sao lưu vào thư mục Download/SKHOE ----------
+    // ---------- Lưu tệp sao lưu vào thư mục Download/I-KHOE ----------
     @PluginMethod
     public void saveFile(PluginCall call) {
         String name = call.getString("name", "bu-backup.json").replaceAll("[^A-Za-z0-9._-]", "_");
@@ -219,11 +236,11 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SKHOE");
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/I-KHOE");
                 Uri uri = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 if (uri == null) throw new Exception("Không tạo được tệp");
                 try (OutputStream os = getContext().getContentResolver().openOutputStream(uri)) { os.write(data); }
-                where = "Download/SKHOE/" + name;
+                where = "Download/I-KHOE/" + name;
             } else {
                 File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                 File f = new File(dir, name);
@@ -248,7 +265,7 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         android.app.PendingIntent pi = android.app.PendingIntent.getActivity(ctx, 0, open, android.app.PendingIntent.FLAG_IMMUTABLE);
         androidx.core.app.NotificationCompat.Builder b = new androidx.core.app.NotificationCompat.Builder(ctx, "remind")
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setContentTitle(call.getString("title", "SKHOE"))
+                .setContentTitle(call.getString("title", "I-KHOE"))
                 .setContentText(call.getString("body", ""))
                 .setContentIntent(pi)
                 .setAutoCancel(true);

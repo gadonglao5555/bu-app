@@ -1,6 +1,6 @@
 {
   "appId": "vn.bu.app",
-  "appName": "SKHOE",
+  "appName": "I-KHOE",
   "webDir": "www",
   "android": {
     "allowMixedContent": false,
@@ -10,7 +10,7 @@
   "plugins": {
     "LocalNotifications": {
       "smallIcon": "ic_stat_skhoe",
-      "iconColor": "#E8361E"
+      "iconColor": "#12704A"
     }
   }
 }

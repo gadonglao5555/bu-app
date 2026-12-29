@@ -192,7 +192,7 @@ export function create(c) {
     },
     tho() {
       return `<div class="grid">${xi
-        ? tile('g-wim', 'te', art('wim'), 'Wim Hof', 'Có giọng dẫn') + tile('g-box', 'tb', art('box'), 'Thở 4 thì', 'Có giọng dẫn') + tile('npp', 'td', art('npp'), 'Thiền Nguyễn Phi Hùng', 'Nằm nghe 23, 45 phút', 'data-xi') + tile('sun', 'te', art('sun'), 'Ánh sáng', 'Chủ đề, ghi âm', 'data-xi')
+        ? tile('g-wim', 'te', art('wim'), 'Wim Hof', 'Có giọng dẫn') + tile('g-box', 'tb', art('box'), 'Thở 4 thì', 'Có giọng dẫn') + tile('npp', 'td', art('npp'), 'Thiền nằm', 'Nguyễn Phi Hùng dẫn', 'data-xi') + tile('sun', 'te', art('sun'), 'Ánh sáng', 'Chủ đề, ghi âm', 'data-xi')
         : tile('g-box', 'tb', art('box'), 'Thở 4 thì', BR.box.s) + tile('g-wim', 'te', art('wim'), 'Wim Hof', BR.wim.s)}${tile('g-reso', 'tc', art('reso'), BR.reso.n, BR.reso.s)}${tile('g-belly', xi ? 'tb' : 'td', art('belly'), BR.belly.n, BR.belly.s)}${tile('g-med', xi ? 'td' : 'tb', art('med'), 'Thiền', BR.med.s)}${xi ? tile('hold', 'tc', art('hang'), 'Nín thở vui', 'Bấm giờ, kỷ lục', 'data-xi') : ''}${tile('kt', 'tf', art('book'), 'Hướng dẫn', 'Tập đúng kỹ thuật')}${xi ? tile('tkt', 'tf', art('chart'), 'Thống kê thở', 'Lịch tập, kỷ lục') : ''}</div>`;
     },
     tkt() {

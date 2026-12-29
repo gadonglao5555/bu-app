@@ -1,7 +1,7 @@
 import * as V from './store.js';
 import { EX, exName, PROGRAMS, NOTES40 } from './data.js';
 import * as P from './pose.js';
-import { N, isNative, LN } from './native.js';
+import { N, isNative, LN, ready } from './native.js';
 import * as PL from './plan.js';
 import * as HM from './home.js';
 import * as VC from './voice.js';
@@ -167,6 +167,12 @@ function goBack() {
   if (tab === 'note' && noteEd) { noteEd = null; return render(); }
   if (nv.length > 1) history.back(); else go('nha');
 }
+// Nút Back của Android (MainActivity.java gọi): trả về 'x' nghĩa là đang ở màn chính, cất app xuống nền
+window.ikBack = () => {
+  const d = [...document.querySelectorAll('.dlg')].pop(); if (d) { d.remove(); return ''; }
+  if (!D || tab === 'nha') return 'x';
+  goBack(); return '';
+};
 // Dọn việc đang chạy của màn cũ trước khi sang màn t
 function leave(t) {
   document.querySelectorAll('.dlg').forEach(d => d.remove());
@@ -177,7 +183,7 @@ function leave(t) {
   if (t !== 'lich') hist.sel = null;
   K.stop();
 }
-const K = IKH.create({ D: () => D, pid: () => PID, tab: () => tab, h, uid, dkey, save, toast, go, render: () => render(), app, items: () => histItems(), histList: (a, b) => histList(a, b), streak: () => streak(), chal: () => chalRow(), N, wake: on => wake(on),
+const K = IKH.create({ D: () => D, pid: () => PID, tab: () => tab, h, uid, dkey, save, toast, go, render: () => render(), app, items: () => histItems(), histList: (a, b) => histList(a, b), streak: () => streak(), chal: () => chalRow(), get N() { return N; }, wake: on => wake(on),
   count: type => { if (cam.on) return; cam.type = type; if (type === 'pushup' && cam.mode === 'ai') cam.mode = 'dist'; go('ai'); } });
 async function start() {
   const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0];
@@ -404,7 +410,7 @@ function vAI() {
   const modes = cam.type === 'pushup' ? `<div class="chips" id="modc" role="group" aria-label="Cách đếm" style="margin-top:8px">${[['dist', 'Khoảng cách tới mặt'], ['touch', 'Chạm cằm vào màn hình'], ['ai', 'AI chấm kỹ thuật']].map(([k, n]) => `<button class="chip" data-v="${k}" aria-pressed="${k === cam.mode}">${n}</button>`).join('')}</div>` : '';
   if (simple) return `<h1>Đếm chống đẩy</h1>${exChips()}${modes}${vSimple()}${aiHistory()}`;
   return `<h1>${cam.type === 'pushup' ? 'Chống đẩy — AI phân tích kỹ thuật' : 'Đếm rep bằng AI'}</h1>
-  ${exChips()}${modes}<div class="stage" id="stage"><video id="vid" playsinline muted></video><canvas id="cv"></canvas>
+  ${exChips()}${modes}<div class="stage" id="stage"><video poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" id="vid" playsinline muted></video><canvas id="cv"></canvas>
    <div class="hud"><div class="t"><span id="hs"></span><span id="hb"></span></div><div class="n" id="hn"></div><div class="m" id="hm"></div><div class="sm" id="hd" style="padding:0 12px 8px;opacity:.85;text-align:center"></div></div>
    <div class="ph" id="ph"><div><p style="font-weight:600;color:#fff">${h(e.n)}</p><p class="sm">${h(e.tip)}</p></div></div></div>
   <div class="row"><button class="btn pri grow" id="go">Bắt đầu bằng camera trước</button><button class="btn" id="stop" disabled>Dừng và lưu</button></div>${voiceChips(cam.type === 'hang' ? 'saySec' : 'sayRep')}
@@ -433,7 +439,7 @@ function vSimple() {
     : face ? 'đặt điện thoại dưới sàn, <b>trước mặt</b>, màn hình hướng về mặt: nằm ngửa ngay dưới mặt, hoặc dựng nghiêng cách tay chống khoảng 20–40 cm. Khi tay duỗi thẳng, camera trước phải <b>thấy cả khuôn mặt</b>. Giữ yên khoảng 1 giây cho tới khi có tiếng báo rồi mới tập: <b>mặt đi xuống, dừng, đi lên = 1 rep</b>.'
     : 'đặt điện thoại <b>nằm ngửa dưới sàn, ngay dưới mặt</b>, màn hình hướng lên, <b>mép trên</b> (loa thoại, camera, cảm biến) quay về phía ngực. Khi hạ người, đầu và ngực che máy, máy đo độ tối hoặc độ gần để đếm. Cần phòng có đèn.';
   return `<div class="card sm" style="margin-top:10px"><b>Cách đặt máy:</b> ${how}</div>
-  <div class="stage" id="stage" style="aspect-ratio:auto;height:52vh;background:#0c0d0d"><video id="vid" class="mir" playsinline muted style="object-fit:cover;opacity:${face ? '.55' : '0'}"></video>
+  <div class="stage" id="stage" style="aspect-ratio:auto;height:52vh;background:#0c0d0d"><video poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" id="vid" class="mir" playsinline muted style="object-fit:cover;opacity:${face ? '.55' : '0'}"></video>
    <div class="hud" style="grid-template-rows:auto 1fr auto"><div class="t"><span id="hs">${face ? 'Khoảng cách tới mặt' : dist ? 'Khoảng cách' : 'Chạm để đếm'}</span><span id="hb"></span></div><div class="n" id="hn">0</div>
    <div style="padding:0 16px 16px">${dist ? '<canvas id="spark" style="position:static;width:100%;height:60px;display:block;margin-bottom:6px" aria-hidden="true"></canvas><div class="meter" style="height:16px;background:#fff3"><i id="hmeter" style="width:0%;background:#fff"></i></div>' : ''}<div class="m" id="hm" style="padding:8px 0 0"></div></div></div>
    <button id="tz" aria-label="Chạm để đếm" style="position:absolute;inset:0;opacity:0;${dist ? 'display:none' : ''}"></button></div>
@@ -1850,5 +1856,5 @@ function confirmDlg(msg, ok) {
 // ---------- Khởi động ----------
 if (!isNative && 'serviceWorker' in navigator && !inFrame && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if ('speechSynthesis' in window) speechSynthesis.getVoices();
-lockScreen().catch(e => { app.innerHTML = `<p style="padding:20px">Không khởi động được: ${h(e.message)}</p>`; });
+ready.then(lockScreen).catch(e => { app.innerHTML = `<p style="padding:20px">Không khởi động được: ${h(e.message)}</p>`; });
 }

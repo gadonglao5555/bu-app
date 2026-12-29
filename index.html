@@ -98,14 +98,14 @@ input[type=checkbox]{width:26px;height:26px;min-height:0;accent-color:var(--red)
 .blab span{overflow:hidden;white-space:nowrap}
 /* camera */
 .stage{scroll-margin-top:calc(78px + env(safe-area-inset-top));position:relative;border-radius:18px;overflow:hidden;background:#0c0d0d;aspect-ratio:3/4;max-height:68vh;margin:10px auto}
-.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage video,.stage canvas{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:contain}
 .stage .mir{transform:scaleX(-1)}
-.hud{position:absolute;inset:0;display:grid;grid-template-rows:auto 1fr auto;pointer-events:none;color:#fff;text-shadow:0 2px 8px #000a}
+.hud{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;grid-template-rows:auto 1fr auto;pointer-events:none;color:#fff;text-shadow:0 2px 8px #000a}
 .hud .n{font-size:min(34vw,160px);font-weight:800;line-height:1;text-align:center;align-self:center;font-variant-numeric:tabular-nums}
 .hud .t{display:flex;justify-content:space-between;padding:12px 14px;font-weight:600}
 .hud .m{padding:12px 14px;font-weight:600;font-size:18px;text-align:center;min-height:50px}
 .hud .m.bad{color:#ffcbd5}
-.ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#ddd;padding:24px}
+.ph{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;text-align:center;color:#ddd;padding:24px}
 /* bảng */
 table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -126,7 +126,7 @@ body.resting main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 .pin{letter-spacing:.4em;text-align:center;font-size:26px;font-weight:800}
 .note{border-left:4px solid var(--warn);padding:8px 12px;background:var(--card);border-radius:0 10px 10px 0;margin:10px 0;font-size:14px}
 .toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;max-width:92vw}
-.dlg{position:fixed;inset:0;z-index:8;background:#0007;display:grid;place-items:end center}
+.dlg{position:fixed;top:0;right:0;bottom:0;left:0;z-index:8;background:#0007;display:grid;place-items:end center}
 .dlg .in{background:var(--bg);width:100%;max-width:720px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom))}
 a{color:var(--blue)}
 details summary{cursor:pointer;font-weight:700;min-height:52px;display:flex;align-items:center;font-size:16px}
@@ -219,6 +219,14 @@ input,select,textarea{border-radius:16px;background:#fff}input[type=checkbox]{ac
 #live .btn{font-size:16px;padding:8px 6px}.opt{margin-bottom:14px}.opt h3{font-size:15px;margin:0 0 8px;font-weight:600;color:var(--mut)}
 .fin{text-align:center;padding:20px 0}.stp{display:grid;grid-template-columns:60px minmax(0,1fr) 60px;gap:10px;margin:14px 0}.stp button{border:0;border-radius:18px;background:var(--g1);font-size:28px;font-weight:800}.stp input{text-align:center;font-size:28px;font-weight:800;min-height:60px}
 .dlg.ik label.f{margin-top:12px}
+/* WebView (bộ hiển thị web của Android) trước bản 88: chưa có aspect-ratio và gap trong flex */
+@supports not (aspect-ratio:1){
+.ik .tile{height:calc(50vw - 22px);max-height:340px}
+.stage{height:calc(133vw - 40px)}
+header.top>*+*,.sw>*+*,.goal .top>*+*,.cmp .l>*+*,.spl>*+*,.pick>*+*,.list .it>*+*,.trow>*+*,.hr>*+*,.rest>*+*,.toast.undo>*+*,.pnav>*+*,.btn>*+*{margin-left:10px}
+.row>*,.chips>*,.rvl>*{margin:4px 8px 4px 0}
+.leg>*{margin-right:12px}.leg span>*+*{margin-left:5px}
+}
 </style>
 </head>
 <body>

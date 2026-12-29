@@ -41,6 +41,9 @@ final class SoundStore {
         }
     }
 
+    /** Bản cài đầy đủ đã kèm đủ tiếng nên không có danh sách, và app ẩn Kho tiếng */
+    static boolean hasList(Context c) { try { c.getAssets().open(LIST).close(); return true; } catch (IOException e) { return false; } }
+
     static boolean has(Context c, String name) {
         if (file(c, name).isFile()) return true;
         try { c.getAssets().open(name).close(); return true; } catch (IOException e) { return false; }

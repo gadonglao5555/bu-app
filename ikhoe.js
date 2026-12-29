@@ -160,7 +160,7 @@ export function create(c) {
     if (n) D.acts.sort((a, b) => a.t - b.t); if (n) c.save(); return n;
   }
   /* ---------- Kho tiếng: bài thiền có lời dẫn thêm sau, để tệp cài đặt nhỏ ---------- */
-  let KT = null, ktMsg = '', ktOn = false;
+  let packs = false, KT = null, ktMsg = '', ktOn = false;
   async function ktLoad() { try { KT = await c.N.sounds(); } catch { KT = { goi: [], xi: false }; } if (c.tab() === 'kho') c.render(); }
   async function ktRun(f, wait) {
     if (ktOn) return; ktOn = true; ktMsg = wait; c.render();
@@ -168,7 +168,7 @@ export function create(c) {
     ktOn = false; await ktLoad();
   }
   let busy = false;
-  async function sync() { if (!c.N || !c.D() || busy) return; busy = true; try { const r = await c.N.breathLogs(), was = xi; xi = !!r.available; if (r.next && has(r.next) && c.tab() !== r.next) c.go(r.next); const n = c.D() ? merge(parseXi(r)) : 0; if ((n || was !== xi) && ['nha', 'hom', 'tho'].includes(c.tab())) c.render(); } catch { } busy = false; }
+  async function sync() { if (!c.N || !c.D() || busy) return; busy = true; try { const r = await c.N.breathLogs(), was = xi; xi = !!r.available; packs = !!r.packs; if (r.next && has(r.next) && c.tab() !== r.next) c.go(r.next); const n = c.D() ? merge(parseXi(r)) : 0; if ((n || was !== xi) && ['nha', 'hom', 'tho'].includes(c.tab())) c.render(); } catch { } busy = false; }
   function openXi(k) { const O = [...opens(), { p: c.pid(), t: Date.now() }].slice(-300); try { localStorage.setItem(OPENS, JSON.stringify(O)); } catch { } c.N.openBreath({ screen: XI[k] }).catch(e => c.toast(e.message)); }
 
   /* ---------- Âm thanh ---------- */
@@ -201,7 +201,7 @@ export function create(c) {
     tho() {
       return `<div class="grid">${xi
         ? tile('g-wim', 'te', art('wim'), 'Wim Hof', 'Có giọng dẫn') + tile('g-box', 'tb', art('box'), 'Thở 4 thì', 'Có giọng dẫn') + tile('npp', 'td', art('npp'), 'Thiền nằm', 'Nguyễn Phi Hùng dẫn', 'data-xi') + tile('sun', 'te', art('sun'), 'Ánh sáng', 'Chủ đề, ghi âm', 'data-xi')
-        : tile('g-box', 'tb', art('box'), 'Thở 4 thì', BR.box.s) + tile('g-wim', 'te', art('wim'), 'Wim Hof', BR.wim.s)}${tile('g-reso', 'tc', art('reso'), BR.reso.n, BR.reso.s)}${tile('g-belly', xi ? 'tb' : 'td', art('belly'), BR.belly.n, BR.belly.s)}${tile('g-med', xi ? 'td' : 'tb', art('med'), 'Thiền', BR.med.s)}${xi ? tile('hold', 'tc', art('hang'), 'Nín thở vui', 'Bấm giờ, kỷ lục', 'data-xi') : ''}${tile('kt', 'tf', art('book'), 'Hướng dẫn', 'Tập đúng kỹ thuật')}${xi ? tile('kho', 'tf', art('npp'), 'Kho tiếng', 'Thêm bài thiền') : ''}${xi ? tile('tkt', 'tf', art('chart'), 'Thống kê thở', 'Lịch tập, kỷ lục') : ''}</div>`;
+        : tile('g-box', 'tb', art('box'), 'Thở 4 thì', BR.box.s) + tile('g-wim', 'te', art('wim'), 'Wim Hof', BR.wim.s)}${tile('g-reso', 'tc', art('reso'), BR.reso.n, BR.reso.s)}${tile('g-belly', xi ? 'tb' : 'td', art('belly'), BR.belly.n, BR.belly.s)}${tile('g-med', xi ? 'td' : 'tb', art('med'), 'Thiền', BR.med.s)}${xi ? tile('hold', 'tc', art('hang'), 'Nín thở vui', 'Bấm giờ, kỷ lục', 'data-xi') : ''}${tile('kt', 'tf', art('book'), 'Hướng dẫn', 'Tập đúng kỹ thuật')}${xi && packs ? tile('kho', 'tf', art('npp'), 'Kho tiếng', 'Thêm bài thiền') : ''}${xi ? tile('tkt', 'tf', art('chart'), 'Thống kê thở', 'Lịch tập, kỷ lục') : ''}</div>`;
     },
     tkt() {
       const D = c.D(), k7 = Date.now() - 7 * 864e5, S = (a, t0) => { const x = D.acts.filter(y => y.a === a && y.t >= t0); return [x.length, x.reduce((s, y) => s + (y.dur || 0) / 60, 0)]; };

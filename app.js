@@ -1762,7 +1762,7 @@ function vSet() {
 // Bảng cấu hình: đọc ngay trên máy, chỉ hiện trên màn hình, không gửi đi đâu.
 async function devRows() {
   const i = await devInfo(), wv = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1];
-  const R = [['Máy', i?.model], ['Android', i ? `${i.release} (API ${i.sdk})` : (navigator.userAgent.match(/Android ([\d.]+)/) || [])[1]], ['Chip (SoC)', i?.soc], ['Nhân CPU', navigator.hardwareConcurrency],
+  const R = [['Phiên bản I-KHOE', i?.app], ['Máy', i?.model], ['Android', i ? `${i.release} (API ${i.sdk})` : (navigator.userAgent.match(/Android ([\d.]+)/) || [])[1]], ['Chip (SoC)', i?.soc], ['Nhân CPU', navigator.hardwareConcurrency],
     ['RAM', i?.ramMb ? num(i.ramMb / 1024, 1) + ' GB' : navigator.deviceMemory ? `khoảng ${navigator.deviceMemory} GB` : ''], ['Màn hình', `${Math.round(screen.width * devicePixelRatio)} × ${Math.round(screen.height * devicePixelRatio)}`],
     ['WebView (bộ hiển thị)', wv], ['Cảm biến ánh sáng', i ? (i.light ? i.lightName || 'Có' : 'Không có') : ''], ['Cảm biến tiệm cận', i ? (i.proximity ? i.proxName || 'Có' : 'Không có') : ''],
     ['AI xử lý 1 hình', aiMs() ? aiMs() + ' ms' : 'chưa đo'], ['Mức xử lý đang dùng', lightMode() ? 'Nhẹ' : 'Đầy đủ']];

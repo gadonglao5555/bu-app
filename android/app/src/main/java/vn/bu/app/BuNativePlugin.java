@@ -85,6 +85,7 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         JSObject r = new JSObject();
         r.put("sdk", Build.VERSION.SDK_INT);
         r.put("release", Build.VERSION.RELEASE);
+        try { r.put("app", getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionName); } catch (Exception e) { }
         r.put("model", Build.MANUFACTURER + " " + Build.MODEL);
         r.put("soc", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL : Build.HARDWARE);
         android.app.ActivityManager am = (android.app.ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
@@ -125,7 +126,7 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
     public void breathLogs(PluginCall call) {
         JSObject r = new JSObject();
         boolean ok = BreathLink.available();
-        r.put("available", ok); r.put("next", BreathLink.takeNext());
+        r.put("available", ok); r.put("next", BreathLink.takeNext()); r.put("packs", SoundStore.hasList(getContext()));
         if (ok) for (String[] kv : BreathLink.logs(getContext())) r.put(kv[0], kv[1]);
         call.resolve(r);
     }

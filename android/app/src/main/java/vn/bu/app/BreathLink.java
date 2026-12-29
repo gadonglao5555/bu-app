@@ -32,6 +32,7 @@ public final class BreathLink {
 
     /** Màn thở gọi hàm này khi nạp trang: mở đúng bài đã chọn; mở từ thông báo thì theo bài đang chạy. */
     public static String url(Activity a, WebView w) {
+        Sound.init(a);
         w.addJavascriptInterface(new Back(a), "IK");
         Intent i = a.getIntent();
         String man = i == null ? null : i.getStringExtra("man");

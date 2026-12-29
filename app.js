@@ -189,7 +189,7 @@ async function start() {
   const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0];
   const t = location.hash.slice(1); nv = ['nha']; tab = 'nha'; history.replaceState({ i: 0 }, '', '#nha');
   if (t !== 'nha' && isTab(t) && !/^[gp]-/.test(t)) go(t, true);
-  render(); remindLoop(); initNotify(); devInfo(); useVoice(); K.sync();
+  render(); remindLoop(); initNotify(); devInfo(); useVoice(); K.sync(); K.watchSync();
 }
 function shell(inner) {
   let title = TITLES[tab] || '', sub2 = '', right = '';
@@ -217,7 +217,7 @@ window.addEventListener('popstate', e => {
   if (i == null || nv[i] !== t) { if (!isTab(t)) return; if (i == null) i = nv.length; nv = [...nv.slice(0, i), t]; }
   nv.length = i + 1; if (t === tab) return; leave(t); tab = t; render(); window.scrollTo(0, 0);
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && D) K.sync(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D) { K.sync(); K.watchSync(); } });
 const bindChips = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b.dataset.v));
 
 // ---------- Tổng kết ----------
@@ -1176,7 +1176,7 @@ function vRun() {
    <div class="row" style="margin-top:12px">${!run.on ? '<button class="btn pri grow" id="rgo">Bắt đầu chạy (GPS)</button>' : `<button class="btn grow" id="rpause">${run.paused ? 'Tiếp tục' : 'Tạm dừng'}</button><button class="btn pri grow" id="rstop">Kết thúc và lưu</button>`}</div>
    <p class="sm mut" id="rmsg">Giữ màn hình mở khi chạy: bản web không ghi GPS được khi tắt màn hình. Mỗi km sẽ đọc to tốc độ nếu bật giọng nói.</p></div>
   <h2>Thêm từ đồng hồ Huawei</h2>
-  <div class="card"><p class="sm">Bản thử chưa kết nối trực tiếp được đồng hồ Huawei (cần ứng dụng gốc dùng Huawei Health Kit). Hiện có hai cách: nhập tay chỉ số trên đồng hồ, hoặc nhập tệp GPX/TCX nếu bạn xuất được buổi chạy ra tệp.</p>
+  <div class="card"><p class="sm">Bước chân, giấc ngủ và nhịp tim cả ngày được đọc tự động ở mục Đồng hồ. Riêng từng buổi chạy hiện có hai cách: nhập tay chỉ số trên đồng hồ, hoặc nhập tệp GPX/TCX nếu bạn xuất được buổi chạy ra tệp.</p>
    <form id="rman" class="grid2"><label class="f">Ngày giờ<input type="datetime-local" id="mt" required></label><label class="f">Quãng đường (km)<input id="mk" inputmode="decimal" required></label>
    <label class="f">Thời gian (phút)<input id="mm" inputmode="decimal" required></label><label class="f">Nhịp tim TB (bpm)<input id="mh" inputmode="numeric"></label>
    <label class="f">Calo (kcal)<input id="mc" inputmode="numeric"></label><label class="f">Nguồn<select id="ms"><option value="huawei">Đồng hồ Huawei</option><option value="manual">Nhập tay khác</option></select></label>
@@ -1232,6 +1232,7 @@ function vBody() {
   const pts = D.body.slice(-30);
   return `<h1>Chỉ số cơ thể</h1><h2>Cân nặng ${num(w, 1)} kg, BMI ${num(bmi, 1)}</h2>
   <p class="mut">${cls} theo ngưỡng BMI cho người châu Á của WHO (thừa cân từ 23). Mục tiêu: ${num(D.goals.weight, 1)} kg${last ? ` · còn ${num(Math.abs(w - D.goals.weight), 1)} kg` : ''}.</p>
+  <div class="ik">${K.watchCard()}</div>
   <div class="card">${pts.length > 1 ? lineSVG(pts) : '<p class="mut">Ghi ít nhất 2 lần để thấy đường xu hướng.</p>'}</div>
   <form id="bf" class="card grid2"><label class="f">Cân nặng (kg)<input id="bw" inputmode="decimal" required value="${h(last?.w || '')}"></label><label class="f">Mỡ cơ thể (%)<input id="bp" inputmode="decimal" value="${h(last?.f || '')}"></label>
    <label class="f">Vòng eo (cm)<input id="be" inputmode="decimal" value="${h(last?.waist || '')}"></label><label class="f">Cơ (kg)<input id="bm" inputmode="decimal" value="${h(last?.m || '')}"></label>
@@ -1757,7 +1758,7 @@ function vSet() {
    <button class="btn" id="wipe" style="color:var(--dan)">Xoá toàn bộ dữ liệu của mọi hồ sơ</button></div>
   <h2>Giới thiệu</h2>
   <div class="card sm"><p>I-KHOE ${isNative ? 'bản app Android' : 'bản web'}. Nhận diện tư thế: <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js" target="_blank" rel="noopener noreferrer">MediaPipe Pose Landmarker</a> và Face Detector (Google), chạy trên máy.</p>
-   <p>Đồng hồ Huawei: kết nối trực tiếp cần <a href="https://developer.huawei.com/consumer/en/hms/huaweihealth/" target="_blank" rel="noopener noreferrer">Huawei Health Kit</a>, sẽ làm ở giai đoạn sau. Hiện nhập tay hoặc nhập tệp GPX/TCX.</p></div>`;
+   <p>Đồng hồ: bước chân, giấc ngủ, nhịp tim đọc từ Health Connect (chỉ đọc, lưu trên máy). Buổi chạy nhập tay hoặc nhập tệp GPX/TCX.</p></div>`;
 }
 // Bảng cấu hình: đọc ngay trên máy, chỉ hiện trên màn hình, không gửi đi đâu.
 async function devRows() {

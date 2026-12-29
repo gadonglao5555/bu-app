@@ -4,4 +4,5 @@
     <string name="title_activity_main">I-KHOE</string>
     <string name="package_name">vn.bu.app</string>
     <string name="custom_url_scheme">vn.bu.app</string>
+    <string name="health_privacy">I-KHOE đọc số liệu đồng hồ như thế nào\n\nI-KHOE chỉ ĐỌC bước chân, quãng đường, giấc ngủ, nhịp tim, nhịp tim lúc nghỉ, oxy trong máu và calo vận động từ Health Connect. App không ghi hay sửa gì trong đó.\n\nSố liệu chỉ dùng để hiện cho bạn xem, được mã hoá và lưu trên chính điện thoại này. App không gửi số liệu này cho máy chủ nào, không gửi cho AI, không dùng cho quảng cáo.\n\nBạn có thể tắt bất cứ lúc nào: trong I-KHOE ở mục Đồng hồ, hoặc thu lại quyền trong Health Connect.</string>
 </resources>

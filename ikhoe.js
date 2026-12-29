@@ -1,4 +1,5 @@
 import * as SC from './score.js';
+import * as WT from './watch.js';
 // I-KHOE: màn chính 6 ô, Hôm nay (mục tiêu, lịch sử), Thở, Vận động. Hình vẽ là đồ vật, không có hình người.
 const svg=(vb,s,c='')=>`<svg class="${c}" viewBox="${vb}" aria-hidden="true" fill="none">${s}</svg>`;
 /* ---------- Hình vẽ ---------- */
@@ -28,6 +29,7 @@ stretch:'<rect x="10" y="44" width="70" height="26" rx="7" fill="#35a86b"/><circ
 ART.sun='<circle cx="50" cy="50" r="20" fill="#f08aa0"/><circle cx="50" cy="50" r="11" fill="#fff"/><path d="M50 10v12M50 78v12M10 50h12M78 50h12M22 22l8 8M70 70l8 8M22 78l8-8M70 30l8-8" stroke="#12704a" stroke-width="7" stroke-linecap="round"/>';
 ART.npp='<path d="M18 56V48a32 32 0 0 1 64 0v8" stroke="#0b3d28" stroke-width="8" stroke-linecap="round"/><rect x="10" y="52" width="20" height="32" rx="10" fill="#12704a"/><rect x="70" y="52" width="20" height="32" rx="10" fill="#12704a"/><path d="M42 56v18M50 48v34M58 56v18" stroke="#f08aa0" stroke-width="5" stroke-linecap="round"/>';
 ART.chart='<rect x="16" y="52" width="16" height="34" rx="6" fill="#a9dcb4"/><rect x="42" y="34" width="16" height="52" rx="6" fill="#35a86b"/><rect x="68" y="14" width="16" height="72" rx="6" fill="#12704a"/>';
+ART.watch='<path d="M34 30 38 8h24l4 22M34 70l4 22h24l4-22" fill="#0b3d28"/><rect x="22" y="24" width="56" height="52" rx="15" fill="#12704a"/><rect x="29" y="31" width="42" height="38" rx="9" fill="#fff"/><path d="M33 51h8l5-10 7 18 5-8h9" stroke="#f08aa0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>';
 const art=k=>svg('0 0 100 100',ART[k],'art');
 const I={back:'<path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/>',
 gear:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/><circle cx="16" cy="7" r="3" stroke="currentColor" stroke-width="2.400"/><circle cx="8" cy="17" r="3" stroke="currentColor" stroke-width="2.400"/>',
@@ -87,6 +89,8 @@ export function create(c) {
   const { h: esc, app } = c, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   let xi = false, dDay = 0, aiOn = false, hf = '', R = null, tk = 0;
   const IK = () => { const D = c.D(); return D.ik && D.ik.xiMax ? D.ik : (D.ik = { skip: {}, opt: {}, snd: true, goals: [], d: '', xiMax: {}, ...D.ik }); };
+
+  const WA = WT.create({ D: c.D, get N() { return c.N; }, h: esc, dkey: c.dkey, save: c.save, render: c.render, tab: c.tab, toast: c.toast, ico, art: svg('-8 -8 116 116', ART.watch) });
 
   /* ---------- Mục tiêu ngày: tiến độ luôn tính lại từ lịch sử, nên xoá hay thêm buổi đều khớp ---------- */
   const dayItems = k => c.items().filter(i => c.dkey(i.t) === k);
@@ -225,7 +229,7 @@ ${a && !old ? '' : `<button class="btn ai wide" id="scGoAi" style="margin-top:12
     },
     hom() {
       const L = goals(), p = pct(L), n = L.filter(x => x.done >= x.g.v).length, [why, sug] = plan(), m = IK().goals.find(g => g.main), sk = c.streak();
-      return `<section class="prog">${ring(p, '')}<div><b>${!L.length ? 'Chưa có mục tiêu' : n === L.length ? 'Xong hết mục tiêu hôm nay' : `Đã xong ${n} trên ${L.length} mục tiêu`}</b><p>${sk > 1 ? `Chuỗi ${sk} ngày liên tục có vận động.` : 'Bài nào tập xong sẽ tự cộng vào đây.'}</p></div></section>${scoreCard()}
+      return `<section class="prog">${ring(p, '')}<div><b>${!L.length ? 'Chưa có mục tiêu' : n === L.length ? 'Xong hết mục tiêu hôm nay' : `Đã xong ${n} trên ${L.length} mục tiêu`}</b><p>${sk > 1 ? `Chuỗi ${sk} ngày liên tục có vận động.` : 'Bài nào tập xong sẽ tự cộng vào đây.'}</p></div></section>${scoreCard()}${WA.card()}
 <section class="tip"><p>${why}</p><div class="chips">${sug.map(([a, v]) => `<button class="chip" data-sug="${a},${v}" aria-pressed="${!!m && m.a === a}">${ACT[a][0]} ${nf(v)} ${ACT[a][1]}</button>`).join('')}</div></section>${c.chal()}
 <h2>Mục tiêu</h2>${L.map(({ g, done: d }, i) => `<div class="goal">${icon(ART[g.a] ? g.a : 'note', ACT[g.a]?.[2] || 'td')}<div><div class="top">${esc(nameOf(g))}<span>${nf(d)}/${nf(g.v)} ${esc(unitOf(g))}</span></div><div class="bar"><i style="width:${Math.min(100, d / g.v * 100)}%"></i></div></div><button class="sq ${d >= g.v ? 'on' : ''}" data-goal="${i}" aria-label="Cập nhật ${esc(nameOf(g))}">${d >= g.v ? ico('ok') : '+'}</button></div>`).join('')}
 <button class="btn soft wide" id="newGoal" style="margin-top:14px">Tự điền mục tiêu</button>
@@ -251,6 +255,7 @@ ${ktMsg ? `<p class="note" role="status" style="margin-top:12px">${esc(ktMsg)}</
 ${left.length ? `${KT.xi ? `<button class="btn pri wide" id="ktXi" style="margin-top:14px" ${dis}>Lấy hết từ app Xi trên máy</button><p class="mut sm">Không cần tải gì thêm. Lấy xong có thể gỡ app Xi.</p>` : ''}<button class="btn ${KT.xi ? 'soft' : 'pri'} wide" id="ktPick" style="margin-top:10px" ${dis}>Chọn tệp đã tải</button><p class="mut sm">Chọn được nhiều tệp một lúc: các tệp .zip ở trang tải I-KHOE, hoặc tệp Xi.apk nếu còn trong máy.</p>` : ''}
 <h2>Trong kho</h2>${L.map(p => `<div class="lk">${icon(p.loai === 'thien' ? 'npp' : 'wim', p.loai === 'thien' ? 'td' : 'te')}<div><b>${esc(p.ten)}</b><small>${p.co ? 'Đã có' : p.daCo ? `Mới có ${p.daCo} trên ${p.soPhan} phần` : `Chưa có, ${nf(p.mb)} MB`}</small></div><span>${p.co ? ico('ok') : ''}</span></div>`).join('')}`;
     },
+    dh: () => WA.view(),
     kt() { return Object.entries(BR).map(([k, b]) => `<button class="lk" data-go="h-${k}">${icon(k, 't' + b.c)}<div><b>${b.n}</b><small>${b.en}</small></div><span class="go">${ico('back')}</span></button>`).join('') + `<h2>Hiện hướng dẫn trước khi tập</h2>${Object.entries(BR).map(([k, b]) => `<label class="sw"><input type="checkbox" data-show="${k}" ${IK().skip[k] ? '' : 'checked'}>${b.n}</label>`).join('')}`; },
     vd() { return `<div class="grid">${[['push', 'Khuôn mặt, tự điền'], ['pull', 'AI đếm, tự điền'], ['hang', 'AI bấm giờ, tự điền']].map(([k, s]) => tile(k, ACT[k][2], art(k), ACT[k][0], s, 'data-act')).join('')}${tile('gym', 'tc', art('gym'), 'Gym', 'Giáo án, set, kỷ lục')}${tile('cardio', 'te', art('cardio'), 'Cardio', 'Nhảy dây, đạp xe', 'data-act')}${tile('home', 'td', art('home'), 'Tại nhà', 'Không cần dụng cụ')}${tile('run', 'tc', art('run'), 'Chạy bộ', 'Đo đường bằng GPS')}${tile('walk', 'td', art('walk'), 'Đi bộ', 'Vận động nhẹ', 'data-act')}${tile('stretch', 'te', art('stretch'), 'Giãn cơ', 'Thả lỏng sau tập', 'data-act')}</div>`; } };
   function hist() {
@@ -340,7 +345,7 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
   }
 
   /* ---------- Gắn nút ---------- */
-  const TITLE = { hom: ['Hôm nay', () => date()], diem: ['Điểm vận động', () => dDay ? new Date(dayAt(dDay)).toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' }) : 'Hôm nay'], tho: ['Thở', () => 'Chọn một bài để bắt đầu'], vd: ['Vận động', () => 'Chọn môn để tập hoặc ghi lại'], kt: ['Hướng dẫn', () => 'Mở lại lúc nào cũng được'], tkt: ['Thống kê thở', () => ''], kho: ['Kho tiếng', () => 'Bài thiền có lời dẫn'] };
+  const TITLE = { hom: ['Hôm nay', () => date()], diem: ['Điểm vận động', () => dDay ? new Date(dayAt(dDay)).toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' }) : 'Hôm nay'], tho: ['Thở', () => 'Chọn một bài để bắt đầu'], vd: ['Vận động', () => 'Chọn môn để tập hoặc ghi lại'], kt: ['Hướng dẫn', () => 'Mở lại lúc nào cũng được'], tkt: ['Thống kê thở', () => ''], kho: ['Kho tiếng', () => 'Bài thiền có lời dẫn'], dh: ['Đồng hồ', () => 'Qua Health Connect'] };
   const split = t => { const [m, k] = t.split('-'); return ['g', 'h', 'p'].includes(m) && BR[k] ? [m, k] : [t, '']; };
   const has = t => !!V[t] || !!split(t)[1];
   /** Bài đã chọn "bỏ qua hướng dẫn" thì vào thẳng. Trả tên màn cần mở, hoặc '' nếu đã mở bộ bài có tiếng dẫn. */
@@ -357,6 +362,7 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
     $$('[data-f]').forEach(b => b.onclick = () => { hf = b.dataset.f; c.render(); }); $$('[data-show]').forEach(b => b.onchange = () => { S.skip[b.dataset.show] = !b.checked; c.save(); });
     on('#scGo', () => { dDay = 0; c.go('diem'); }); on('#scGoAi', aiScore); $$('[data-day]').forEach(b => b.onclick = () => { dDay = +b.dataset.day; const y = scrollY; c.render(); scrollTo(0, y); });
     on('#newGoal', () => goalForm()); const sk = $('#skip'); if (sk) sk.onchange = () => { S.skip[k] = sk.checked; c.save(); };
+    if (t === 'dh') WA.bind();
     on('#ktXi', () => ktRun('soundsFromXi', 'Đang chép tiếng từ app Xi…')); on('#ktPick', () => ktRun('soundsPick', 'Đang chờ bạn chọn tệp, chọn xong app sẽ chép vào…'));
     on('#toSet', () => start(k)); on('#mute', () => { S.snd = !S.snd; c.save(); $('#mute').innerHTML = ico(S.snd ? 'on' : 'off'); });
     if (m !== 'p') return;
@@ -367,5 +373,5 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
     on('#ho', () => { if (!R.on) return; if (R.ph.l === 'Nín thở') next(); else phase('Nín thở', 1e9, 0); });
     on('#en', finish);
   }
-  return { has, view, bind, head, route, stop, sync, parseXi, merge, hello, date, ico };
+  return { watchCard: () => WA.card(), watchSync: () => WA.sync(), has, view, bind, head, route, stop, sync, parseXi, merge, hello, date, ico };
 }

@@ -167,6 +167,37 @@ public class BuNativePlugin extends Plugin implements SensorEventListener {
         }, "tieng").start();
     }
 
+    // ---------- Đồng hồ, qua Health Connect (HealthLink.kt) ----------
+    private HealthLink.Done done(PluginCall call) {
+        return new HealthLink.Done() {
+            @Override public void ok(JSObject r) { call.resolve(r); }
+            @Override public void err(Exception e) { call.reject(e.getMessage() == null ? e.toString() : e.getMessage()); }
+        };
+    }
+    @PluginMethod
+    public void healthState(PluginCall call) { HealthLink.state(getContext(), done(call)); }
+
+    @PluginMethod
+    public void healthRead(PluginCall call) { HealthLink.read(getContext(), Math.max(1, Math.min(30, call.getInt("days", 7))), done(call)); }
+
+    @PluginMethod
+    public void healthAsk(PluginCall call) {
+        try { startActivityForResult(call, HealthLink.askIntent(getContext()), "healthAsked"); } catch (Exception e) { call.reject("Không mở được hộp xin quyền của Health Connect"); }
+    }
+    @ActivityCallback
+    private void healthAsked(PluginCall call, ActivityResult r) { if (call != null) HealthLink.state(getContext(), done(call)); }
+
+    // what: store = trang cài Health Connect, manage = màn quản lý của Health Connect, huawei = app Huawei Health
+    @PluginMethod
+    public void healthOpen(PluginCall call) {
+        String w = call.getString("what", "manage");
+        try {
+            Intent i = "store".equals(w) ? HealthLink.storeIntent() : "huawei".equals(w) ? getContext().getPackageManager().getLaunchIntentForPackage("com.huawei.health") : HealthLink.manageIntent(getContext());
+            if (i == null) { call.reject("Máy này chưa cài Huawei Health"); return; }
+            getActivity().startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); call.resolve();
+        } catch (Exception e) { call.reject("store".equals(w) ? "Không mở được Google Play. Hãy tìm Health Connect trong Google Play." : "Không mở được"); }
+    }
+
     // ---------- Cảm biến tiệm cận ----------
     @PluginMethod
     public void startProximity(PluginCall call) {

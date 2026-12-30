@@ -1,5 +1,8 @@
 import * as SC from './score.js';
 import * as WT from './watch.js';
+import * as RP from './rpe.js';
+import * as CO from './coach.js';
+import * as QT from './quotes.js';
 // I-KHOE: màn chính 6 ô, Hôm nay (mục tiêu, lịch sử), Thở, Vận động. Hình vẽ là đồ vật, không có hình người.
 const svg=(vb,s,c='')=>`<svg class="${c}" viewBox="${vb}" aria-hidden="true" fill="none">${s}</svg>`;
 /* ---------- Hình vẽ ---------- */
@@ -30,12 +33,14 @@ ART.sun='<circle cx="50" cy="50" r="20" fill="#f08aa0"/><circle cx="50" cy="50" 
 ART.npp='<path d="M18 56V48a32 32 0 0 1 64 0v8" stroke="#0b3d28" stroke-width="8" stroke-linecap="round"/><rect x="10" y="52" width="20" height="32" rx="10" fill="#12704a"/><rect x="70" y="52" width="20" height="32" rx="10" fill="#12704a"/><path d="M42 56v18M50 48v34M58 56v18" stroke="#f08aa0" stroke-width="5" stroke-linecap="round"/>';
 ART.chart='<rect x="16" y="52" width="16" height="34" rx="6" fill="#a9dcb4"/><rect x="42" y="34" width="16" height="52" rx="6" fill="#35a86b"/><rect x="68" y="14" width="16" height="72" rx="6" fill="#12704a"/>';
 ART.watch='<path d="M34 30 38 8h24l4 22M34 70l4 22h24l4-22" fill="#0b3d28"/><rect x="22" y="24" width="56" height="52" rx="15" fill="#12704a"/><rect x="29" y="31" width="42" height="38" rx="9" fill="#fff"/><path d="M33 51h8l5-10 7 18 5-8h9" stroke="#f08aa0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>';
+ART.coach='<path d="M18 20h64q10 0 10 10v30q0 10-10 10H50L30 88V70H18Q8 70 8 60V30q0-10 10-10Z" fill="#12704a"/><circle cx="34" cy="42" r="5" fill="#fff"/><circle cx="66" cy="42" r="5" fill="#fff"/><path d="M36 53q14 11 28 0" stroke="#f08aa0" stroke-width="5" stroke-linecap="round"/>';
 const art=k=>svg('0 0 100 100',ART[k],'art');
 const I={back:'<path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/>',
 gear:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/><circle cx="16" cy="7" r="3" stroke="currentColor" stroke-width="2.400"/><circle cx="8" cy="17" r="3" stroke="currentColor" stroke-width="2.400"/>',
 ok:'<path d="M5 12.500l5 5 9-11" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
 q:'<path d="M9 9a3 3 0 1 1 4.500 2.600Q12 12.500 12 14.500M12 18v.1" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/>',
 on:'<path d="M4 10v4h4l5 4V6L8 10ZM17 9q2 3 0 6" fill="currentColor" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round" stroke-linecap="round"/>',
+stop:'<rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/>',
 off:'<path d="M4 10v4h4l5 4V6L8 10Z" fill="currentColor"/><path d="m16 10 5 5m0-5-5 5" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>'};
 const ico=k=>svg('0 0 24 24',I[k]);
 
@@ -92,6 +97,10 @@ export function create(c) {
 
   const WA = WT.create({ D: c.D, get N() { return c.N; }, h: esc, dkey: c.dkey, save: c.save, render: c.render, tab: c.tab, toast: c.toast, ico, art: svg('-8 -8 116 116', ART.watch) });
 
+  const MQ = QT.create({ D: c.D, pid: c.pid, h: esc, uid: c.uid, save: c.save, render: c.render, toast: c.toast, tab: c.tab, ico, sheet });
+  const CH = CO.create({ D: c.D, h: esc, dkey: c.dkey, save: c.save, render: c.render, tab: c.tab, toast: c.toast, ico, items: c.items, streak: c.streak, gemini: c.gemini, consent: c.consent, info: c.info, art: svg('-8 -8 116 116', ART.coach),
+    didToday: a => done({ a }) > 0 });
+
   /* ---------- Mục tiêu ngày: tiến độ luôn tính lại từ lịch sử, nên xoá hay thêm buổi đều khớp ---------- */
   const dayItems = k => c.items().filter(i => c.dkey(i.t) === k);
   function amount(i) { // [môn, số lượng theo đơn vị của môn]
@@ -133,13 +142,13 @@ export function create(c) {
   /* ---------- Ghi một buổi ---------- */
   function addAct(a, min, n, k, more) { const D = c.D(); D.acts.push({ id: c.uid(), t: Date.now(), a, k: k || '', n: n || ACT[a][0], dur: Math.round(min * 60), ...more }); D.acts.sort((x, y) => x.t - y.t); c.save(); }
   function record(a, v, more = {}) {
-    const D = c.D(), b = { id: c.uid(), t: Date.now(), src: 'hand' };
+    const D = c.D(), b = { id: c.uid(), t: Date.now(), src: 'hand', ...(more.rpe ? { rpe: more.rpe } : {}) };
     if (TY[a]) D.sessions.push({ ...b, dur: a === 'hang' ? v : 0, type: TY[a], reps: a === 'hang' ? 0 : v, secs: a === 'hang' ? v : 0, best: 0, bad: 0, score: null, faults: {} });
     else if (a === 'run') D.runs.push({ ...b, src: 'manual', km: v, sec: (more.min || 0) * 60 });
     else if (a === 'gym') D.gym.push({ ...b, name: 'Buổi gym', dur: v * 60, ex: [] });
     else if (a === 'home') D.home.log.push({ ...b, name: 'Tập tại nhà', dur: v * 60, items: [] });
     else if (a === 'other') return addAct('other', 0, more.n, '', { v, u: more.u });
-    else return addAct(a, v);
+    else return addAct(a, v, '', '', more.rpe ? { rpe: more.rpe } : {});
     c.save();
   }
 
@@ -202,7 +211,7 @@ export function create(c) {
     c.consent(async () => {
       if (aiOn) return; aiOn = true; const D = c.D(), r = scoreOf(t), out = $('#scAi'), b = $('#scGoAi'); if (b) { b.disabled = true; b.textContent = 'AI đang viết…'; } let err = '';
       try {
-        const x = (await c.gemini(SC.prompt(r, actsOf(t), prof(), !n), { fast: true, max: 400 })).replace(/[*#]/g, '').trim().slice(0, 600);
+        const x = (await c.gemini(SC.prompt(r, actsOf(t), prof(), !n), { fast: true, max: 400 })).replace(/[*#]/g, '').split(/(?<=[.!?])\s+/).map(t => CO.fill(t, {})).filter(y => y.ok).map(y => y.text).join(' ').slice(0, 600); if (!x) throw new Error('AI tự viết số nên app không hiển thị, hãy thử lại');
         if (D === c.D()) { const S = IK(); S.ai = { ...S.ai, [k]: { x, s: SC.sig(r) } }; Object.keys(S.ai).sort().slice(0, -60).forEach(d => delete S.ai[d]); c.save(); }
       } catch (e) { err = e.message; }
       aiOn = false; if (c.tab() !== 'diem' || D !== c.D()) return; c.render(); if (err) $('#scAi').innerHTML = `<p class="err">Chưa nhận xét được: ${esc(err)}</p>`;
@@ -216,8 +225,8 @@ export function create(c) {
 <div class="wk" role="group" aria-label="Điểm 7 ngày qua">${days}</div>
 <h2>Vì sao ${pt(r.total)} điểm</h2>${r.parts.map(p => `<div class="sp"><div class="top"><b>${p.n}</b><b>${pt(p.p)}/${p.max}</b></div><div class="bar"><i style="width:${p.p / p.max * 100}%"></i></div><small>${Math.round(p.v)} trên ${Math.round(p.t)} ${p.u}</small></div>`).join('')}
 ${r.day.est ? '<p class="mut sm">Có buổi tự điền thiếu thời gian nên số phút được ước lượng.</p>' : ''}${r.day.light >= 1 ? `<p class="mut sm">${Math.round(r.day.light)} phút thở, thiền, giãn cơ hoặc đi rất chậm vẫn tốt cho bạn, nhưng dưới 3 MET nên không tính điểm.</p>` : ''}
-<h2>AI nhận xét</h2><div id="scAi">${a ? `<p class="tip g">${esc(a.x)}</p>${old ? '<p class="mut sm">Bạn đã ghi thêm sau lời nhận xét này.</p>' : ''}` : '<p class="mut">AI đọc số liệu trong ngày và góp ý hai câu ngắn. Điểm do app tính, AI không đổi điểm.</p>'}</div>
-${a && !old ? '' : `<button class="btn ai wide" id="scGoAi" style="margin-top:12px" ${aiOn ? 'disabled' : ''}>${aiOn ? 'AI đang viết…' : a ? 'Nhận xét lại' : 'Nhờ AI nhận xét'}</button>`}
+${dDay ? `<h2>AI nhận xét</h2><div id="scAi">${a ? `<p class="tip g">${esc(a.x)}</p>${old ? '<p class="mut sm">Bạn đã ghi thêm sau lời nhận xét này.</p>' : ''}` : '<p class="mut">AI đọc số liệu trong ngày và góp ý hai câu ngắn. Điểm do app tính, AI không đổi điểm.</p>'}</div>
+${a && !old ? '' : `<button class="btn ai wide" id="scGoAi" style="margin-top:12px" ${aiOn ? 'disabled' : ''}>${aiOn ? 'AI đang viết…' : a ? 'Nhận xét lại' : 'Nhờ AI nhận xét'}</button>`}` : `<h2>AI nhận xét</h2><button class="btn ai wide" data-go="nx">Nhận xét hôm nay và gợi ý 7 ngày</button>`}
 <details class="how2"><summary>Cách tính điểm</summary><p>${r.kid ? 'Mốc cho tuổi 5 đến 17: trung bình 60 phút vận động vừa tới mạnh mỗi ngày; ít nhất 3 ngày mỗi tuần có bài sức bền mạnh và bài khoẻ cơ, xương.' : 'Mốc cho người lớn: mỗi tuần ít nhất 150 phút sức bền mức vừa (hoặc 75 phút mức mạnh) và 2 ngày tập sức mạnh. App chia 150 phút cho 7 ngày, được khoảng 21 phút mỗi ngày.'}</p>
 <p><b>Phút quy đổi:</b> 1 phút mức mạnh (chạy, nhảy dây, đạp xe) tính bằng 2 phút mức vừa (đi bộ nhanh, gym, chống đẩy). Mức vừa là từ 3 tới dưới 6 MET, mức mạnh từ 6 MET. MET (metabolic equivalent) là số lần năng lượng tiêu hao so với lúc ngồi yên.</p>
 <p>Các nguồn dưới đây đặt mốc chủ yếu theo tuần và không có thang điểm ngày. Cách chia 6, 2 và 2 điểm là của app, chỉ để theo dõi, không phải đánh giá y khoa. Phút tập sức mạnh được cộng vào phần trong ngày, còn phần sức bền chỉ tính đi bộ, chạy và cardio. Ngày tập sức mạnh là ngày có từ 5 phút hoặc 20 rep. Mục "Việc khác" chưa được tính.</p></details>
@@ -225,11 +234,11 @@ ${a && !old ? '' : `<button class="btn ai wide" id="scGoAi" style="margin-top:12
     },
     nha() {
       const L = goals(), left = L.filter(x => x.done < x.g.v).length, D = c.D(), nt = (D.notes || []).length;
-      return `<div class="grid">${tile('hom', 'ta', ring(pct(L)), 'Hôm nay', !L.length ? 'Đặt mục tiêu' : left ? `Còn ${left} mục tiêu` : 'Đã xong mục tiêu')}${tile('tho', 'tb', art('breath'), 'Thở', 'Bài thở và thiền')}${tile('vd', 'tc', art('move'), 'Vận động', 'Đếm rep, gym, chạy')}${tile('body', 'td', art('body'), 'Chỉ số cơ thể', 'Cân nặng, vòng đo')}${tile('food', 'te', art('food'), 'Dinh dưỡng', 'Sổ ăn, calo, đạm')}${tile('note', 'tf', art('note'), 'Ghi chú', nt ? `${nt} ghi chú` : 'Điều quan trọng')}</div>`;
+      return `<div class="grid">${MQ.card()}${tile('hom', 'ta', ring(pct(L)), 'Hôm nay', !L.length ? 'Đặt mục tiêu' : left ? `Còn ${left} mục tiêu` : 'Đã xong mục tiêu')}${tile('tho', 'tb', art('breath'), 'Thở', 'Bài thở và thiền')}${tile('vd', 'tc', art('move'), 'Vận động', 'Đếm rep, gym, chạy')}${tile('body', 'td', art('body'), 'Chỉ số cơ thể', 'Cân nặng, vòng đo')}${tile('food', 'te', art('food'), 'Dinh dưỡng', 'Sổ ăn, calo, đạm')}${tile('note', 'tf', art('note'), 'Ghi chú', nt ? `${nt} ghi chú` : 'Điều quan trọng')}</div>`;
     },
     hom() {
       const L = goals(), p = pct(L), n = L.filter(x => x.done >= x.g.v).length, [why, sug] = plan(), m = IK().goals.find(g => g.main), sk = c.streak();
-      return `<section class="prog">${ring(p, '')}<div><b>${!L.length ? 'Chưa có mục tiêu' : n === L.length ? 'Xong hết mục tiêu hôm nay' : `Đã xong ${n} trên ${L.length} mục tiêu`}</b><p>${sk > 1 ? `Chuỗi ${sk} ngày liên tục có vận động.` : 'Bài nào tập xong sẽ tự cộng vào đây.'}</p></div></section>${scoreCard()}${WA.card()}
+      return `<section class="prog">${ring(p, '')}<div><b>${!L.length ? 'Chưa có mục tiêu' : n === L.length ? 'Xong hết mục tiêu hôm nay' : `Đã xong ${n} trên ${L.length} mục tiêu`}</b><p>${sk > 1 ? `Chuỗi ${sk} ngày liên tục có vận động.` : 'Bài nào tập xong sẽ tự cộng vào đây.'}</p></div></section>${scoreCard()}${CH.card()}${WA.card()}
 <section class="tip"><p>${why}</p><div class="chips">${sug.map(([a, v]) => `<button class="chip" data-sug="${a},${v}" aria-pressed="${!!m && m.a === a}">${ACT[a][0]} ${nf(v)} ${ACT[a][1]}</button>`).join('')}</div></section>${c.chal()}
 <h2>Mục tiêu</h2>${L.map(({ g, done: d }, i) => `<div class="goal">${icon(ART[g.a] ? g.a : 'note', ACT[g.a]?.[2] || 'td')}<div><div class="top">${esc(nameOf(g))}<span>${nf(d)}/${nf(g.v)} ${esc(unitOf(g))}</span></div><div class="bar"><i style="width:${Math.min(100, d / g.v * 100)}%"></i></div></div><button class="sq ${d >= g.v ? 'on' : ''}" data-goal="${i}" aria-label="Cập nhật ${esc(nameOf(g))}">${d >= g.v ? ico('ok') : '+'}</button></div>`).join('')}
 <button class="btn soft wide" id="newGoal" style="margin-top:14px">Tự điền mục tiêu</button>
@@ -255,7 +264,7 @@ ${ktMsg ? `<p class="note" role="status" style="margin-top:12px">${esc(ktMsg)}</
 ${left.length ? `${KT.xi ? `<button class="btn pri wide" id="ktXi" style="margin-top:14px" ${dis}>Lấy hết từ app Xi trên máy</button><p class="mut sm">Không cần tải gì thêm. Lấy xong có thể gỡ app Xi.</p>` : ''}<button class="btn ${KT.xi ? 'soft' : 'pri'} wide" id="ktPick" style="margin-top:10px" ${dis}>Chọn tệp đã tải</button><p class="mut sm">Chọn được nhiều tệp một lúc: các tệp .zip ở trang tải I-KHOE, hoặc tệp Xi.apk nếu còn trong máy.</p>` : ''}
 <h2>Trong kho</h2>${L.map(p => `<div class="lk">${icon(p.loai === 'thien' ? 'npp' : 'wim', p.loai === 'thien' ? 'td' : 'te')}<div><b>${esc(p.ten)}</b><small>${p.co ? 'Đã có' : p.daCo ? `Mới có ${p.daCo} trên ${p.soPhan} phần` : `Chưa có, ${nf(p.mb)} MB`}</small></div><span>${p.co ? ico('ok') : ''}</span></div>`).join('')}`;
     },
-    dh: () => WA.view(),
+    dh: () => WA.view(), nx: () => CH.view(), nho: () => CH.memView(), cau: () => MQ.view(),
     kt() { return Object.entries(BR).map(([k, b]) => `<button class="lk" data-go="h-${k}">${icon(k, 't' + b.c)}<div><b>${b.n}</b><small>${b.en}</small></div><span class="go">${ico('back')}</span></button>`).join('') + `<h2>Hiện hướng dẫn trước khi tập</h2>${Object.entries(BR).map(([k, b]) => `<label class="sw"><input type="checkbox" data-show="${k}" ${IK().skip[k] ? '' : 'checked'}>${b.n}</label>`).join('')}`; },
     vd() { return `<div class="grid">${[['push', 'Khuôn mặt, tự điền'], ['pull', 'AI đếm, tự điền'], ['hang', 'AI bấm giờ, tự điền']].map(([k, s]) => tile(k, ACT[k][2], art(k), ACT[k][0], s, 'data-act')).join('')}${tile('gym', 'tc', art('gym'), 'Gym', 'Giáo án, set, kỷ lục')}${tile('cardio', 'te', art('cardio'), 'Cardio', 'Nhảy dây, đạp xe', 'data-act')}${tile('home', 'td', art('home'), 'Tại nhà', 'Không cần dụng cụ')}${tile('run', 'tc', art('run'), 'Chạy bộ', 'Đo đường bằng GPS')}${tile('walk', 'td', art('walk'), 'Đi bộ', 'Vận động nhẹ', 'data-act')}${tile('stretch', 'te', art('stretch'), 'Giãn cơ', 'Thả lỏng sau tập', 'data-act')}</div>`; } };
   function hist() {
@@ -313,7 +322,7 @@ ${left.length ? `${KT.xi ? `<button class="btn pri wide" id="ktXi" style="margin
     $('[data-go=hom]').onclick = () => c.go('hom'); $('#again').onclick = () => c.render();
   }
   /** Rời màn tập: dừng đồng hồ, buổi đang dở từ 20 giây trở lên vẫn được ghi. */
-  function stop() { clearInterval(tk); if (R) { if (R.on || R.tot) c.wake(false); log(); R.on = false; } R = null; }
+  function stop() { clearInterval(tk); MQ.stop(); if (R) { if (R.on || R.tot) c.wake(false); log(); R.on = false; } R = null; }
 
   /* ---------- Bảng nhập tay ---------- */
   function sheet(html) { const d = document.createElement('div'); d.className = 'dlg ik'; d.innerHTML = `<div class="in" role="dialog" aria-modal="true">${html}</div>`; document.body.append(d); d.onclick = e => { if (e.target === d) d.remove(); }; const x = d.querySelector('#cx'); if (x) x.onclick = () => d.remove(); return d; }
@@ -322,11 +331,12 @@ ${left.length ? `${KT.xi ? `<button class="btn pri wide" id="ktXi" style="margin
     const auto = { push: 'Đếm bằng khuôn mặt', pull: 'Đếm bằng AI', hang: 'Bấm giờ bằng AI', gym: 'Mở giáo án và ghi set', home: 'Mở bài tập tại nhà', run: 'Đo bằng GPS', breath: 'Mở các bài thở', med: 'Mở bài thiền' }[a];
     const d = sheet(`<h2>${esc(n)}</h2>${auto ? `<button class="btn pink wide" id="cam">${auto}</button><p class="sm mut" style="margin-top:12px">Hoặc tự điền kết quả (${esc(u)}):</p>` : `<p class="mut">Bạn đã tập được bao nhiêu ${esc(u)}?</p>`}
 <div class="stp"><button id="mi" aria-label="Bớt">−</button><input id="ev" inputmode="decimal" value="${String(o.v || level2(a, o)).replace('.', ',')}" aria-label="Kết quả, ${esc(u)}"><button id="pl" aria-label="Thêm">+</button></div>
-${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ trống)<input id="em" inputmode="decimal"></label>' : ''}<button class="btn pri wide" id="ok" style="margin-top:14px">Lưu</button>${o.g ? '<button class="btn soft wide" id="ed" style="margin-top:10px">Sửa mục tiêu</button><button class="btn danger wide" id="rm" style="margin-top:10px">Bỏ mục tiêu này</button>' : ''}<button class="btn wide" id="cx" style="margin-top:10px">Đóng</button>`);
+${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ trống)<input id="em" inputmode="decimal"></label>' : ''}${isMove({ a }) && a !== 'stretch' ? `<p class="rq2">Nặng cỡ nào? RPE, mức gắng sức tự cảm nhận (bỏ qua cũng được)</p>${RP.pad('data-rp', 0)}<p class="rpt" id="rpT" aria-live="polite">Nhẹ là 2, vừa là 3, nặng là 5, rất nặng là 7</p>` : ''}<button class="btn pri wide" id="ok" style="margin-top:14px">Lưu</button>${o.g ? '<button class="btn soft wide" id="ed" style="margin-top:10px">Sửa mục tiêu</button><button class="btn danger wide" id="rm" style="margin-top:10px">Bỏ mục tiêu này</button>' : ''}<button class="btn wide" id="cx" style="margin-top:10px">Đóng</button>`);
     const q = s => d.querySelector(s), e = q('#ev'), rd = i => +String(i.value).replace(',', '.') || 0, wr = v => e.value = String(Math.round(v * 10) / 10).replace('.', ',');
     q('#mi').onclick = () => wr(Math.max(0, rd(e) - st)); q('#pl').onclick = () => wr(rd(e) + st);
+    let rpe = 0; d.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { const v = +b.dataset.rp; rpe = v === rpe ? 0 : v; d.querySelectorAll('[data-rp]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.rp === rpe)); q('#rpT').textContent = rpe ? RP.SES[rpe] : 'Chưa chấm'; });
     if (auto) q('#cam').onclick = () => { d.remove(); TY[a] ? c.count(TY[a]) : c.go({ breath: 'tho', med: 'tho' }[a] || a); };
-    q('#ok').onclick = () => { const v = rd(e); if (!(v > 0)) return e.focus(); record(a, v, { min: q('#em') ? rd(q('#em')) : 0, n, u }); d.remove(); c.toast(`Đã ghi ${n.toLowerCase()} ${nf(v)} ${u}`); c.go('hom'); };
+    q('#ok').onclick = () => { const v = rd(e); if (!(v > 0)) return e.focus(); record(a, v, { min: q('#em') ? rd(q('#em')) : 0, n, u, rpe }); d.remove(); c.toast(`Đã ghi ${n.toLowerCase()} ${nf(v)} ${u}`); c.go('hom'); };
     if (o.g) { q('#rm').onclick = () => { const S = IK(); S.goals = S.goals.filter(g => g !== o.g); c.save(); d.remove(); c.render(); }; q('#ed').onclick = () => { d.remove(); goalForm(o.g); }; }
   }
   const level2 = (a, o) => a === 'other' ? 1 : level(a);
@@ -345,7 +355,7 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
   }
 
   /* ---------- Gắn nút ---------- */
-  const TITLE = { hom: ['Hôm nay', () => date()], diem: ['Điểm vận động', () => dDay ? new Date(dayAt(dDay)).toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' }) : 'Hôm nay'], tho: ['Thở', () => 'Chọn một bài để bắt đầu'], vd: ['Vận động', () => 'Chọn môn để tập hoặc ghi lại'], kt: ['Hướng dẫn', () => 'Mở lại lúc nào cũng được'], tkt: ['Thống kê thở', () => ''], kho: ['Kho tiếng', () => 'Bài thiền có lời dẫn'], dh: ['Kho sức khoẻ', () => 'Số liệu từ đồng hồ'] };
+  const TITLE = { hom: ['Hôm nay', () => date()], diem: ['Điểm vận động', () => dDay ? new Date(dayAt(dDay)).toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' }) : 'Hôm nay'], tho: ['Thở', () => 'Chọn một bài để bắt đầu'], vd: ['Vận động', () => 'Chọn môn để tập hoặc ghi lại'], kt: ['Hướng dẫn', () => 'Mở lại lúc nào cũng được'], tkt: ['Thống kê thở', () => ''], kho: ['Kho tiếng', () => 'Bài thiền có lời dẫn'], dh: ['Kho sức khoẻ', () => 'Số liệu từ đồng hồ'], nx: ['AI nhận xét', () => 'Hôm nay'], nho: ['Bộ nhớ AI', () => 'Lời dặn và điều cần nhớ'], cau: ['Câu truyền động lực', () => 'Ô chữ ở màn chính'] };
   const split = t => { const [m, k] = t.split('-'); return ['g', 'h', 'p'].includes(m) && BR[k] ? [m, k] : [t, '']; };
   const has = t => !!V[t] || !!split(t)[1];
   /** Bài đã chọn "bỏ qua hướng dẫn" thì vào thẳng. Trả tên màn cần mở, hoặc '' nếu đã mở bộ bài có tiếng dẫn. */
@@ -362,7 +372,7 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
     $$('[data-f]').forEach(b => b.onclick = () => { hf = b.dataset.f; c.render(); }); $$('[data-show]').forEach(b => b.onchange = () => { S.skip[b.dataset.show] = !b.checked; c.save(); });
     on('#scGo', () => { dDay = 0; c.go('diem'); }); on('#scGoAi', aiScore); $$('[data-day]').forEach(b => b.onclick = () => { dDay = +b.dataset.day; const y = scrollY; c.render(); scrollTo(0, y); });
     on('#newGoal', () => goalForm()); const sk = $('#skip'); if (sk) sk.onchange = () => { S.skip[k] = sk.checked; c.save(); };
-    if (t === 'dh') WA.bind();
+    if (t === 'dh') WA.bind(); if (t === 'nx' || t === 'nho') CH.bind(t); if (t === 'nha') MQ.bindCard(); if (t === 'cau') MQ.bind();
     on('#ktXi', () => ktRun('soundsFromXi', 'Đang chép tiếng từ app Xi…')); on('#ktPick', () => ktRun('soundsPick', 'Đang chờ bạn chọn tệp, chọn xong app sẽ chép vào…'));
     on('#toSet', () => start(k)); on('#mute', () => { S.snd = !S.snd; c.save(); $('#mute').innerHTML = ico(S.snd ? 'on' : 'off'); });
     if (m !== 'p') return;
@@ -373,5 +383,5 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
     on('#ho', () => { if (!R.on) return; if (R.ph.l === 'Nín thở') next(); else phase('Nín thở', 1e9, 0); });
     on('#en', finish);
   }
-  return { watchCard: () => WA.card(), watchSync: () => WA.sync(), has, view, bind, head, route, stop, sync, parseXi, merge, hello, date, ico };
+  return { motOpen: () => MQ.open(), motVisible: v => MQ.visible(v), watchCard: () => WA.card(), watchSync: () => WA.sync(), has, view, bind, head, route, stop, sync, parseXi, merge, hello, date, ico };
 }

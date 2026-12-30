@@ -98,6 +98,12 @@ export function play(ids, vol = 1, queue = false) {
   endAt = t; return t - c.currentTime;
 }
 
+/** Phát một bản ghi lẻ (câu truyền động lực). done chạy khi phát hết hoặc bị dừng. */
+export function playRec(rec, vol, done) {
+  const c = audio(); stop(); gain.gain.value = vol; const s = c.createBufferSource(); s.buffer = toBuf(rec); s.connect(gain); live.push(s);
+  s.onended = () => { live = live.filter(x => x !== s); done(); }; s.start(); endAt = c.currentTime + s.buffer.duration;
+}
+
 // ---------- Micro ----------
 export async function openMic(onChunk) {
   const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false, channelCount: 1 } });

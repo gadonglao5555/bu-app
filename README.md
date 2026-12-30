@@ -4,6 +4,7 @@ Bản thử (prototype) chạy trên trình duyệt, tối ưu Samsung Galaxy No
 
 - Chống đẩy: đếm bằng khoảng cách từ mặt tới camera trước (MediaPipe Face Detector); tuỳ chọn AI chấm kỹ thuật.
 - Hít xà, treo xà: AI nhận diện tư thế (MediaPipe Pose Landmarker). Tất cả chạy trên máy.
+- RPE (`rpe.js`), AI nhận xét hôm nay và bộ nhớ AI (`coach.js`: app tính số, AI chỉ chèn mã số liệu), ô câu truyền động lực (`quotes.js`: 20 câu có nguồn, 10 câu tự viết, câu tự ghi âm).
 - Màn chính 6 ô: Hôm nay, Thở, Vận động, Chỉ số cơ thể, Dinh dưỡng, Ghi chú (`ikhoe.js`). Mục tiêu ngày gợi ý theo buổi hôm qua; mọi bài đều nhập tay được.
 - Thở: 4 thì, Wim Hof, cộng hưởng, thở bụng, thiền hẹn giờ có chuông; mỗi bài có hướng dẫn kèm nguồn.
 - Gym: thư viện bài tập, giáo án có nguồn, hẹn giờ nghỉ, kỷ lục.

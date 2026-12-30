@@ -7,6 +7,7 @@ import * as HM from './home.js';
 import * as VC from './voice.js';
 import * as F from './face.js';
 import * as IKH from './ikhoe.js';
+import * as RP from './rpe.js';
 const { loadPose, makeCounter, detect, draw, EXERCISES } = P;
 {
 const $ = s => document.querySelector(s);
@@ -184,12 +185,13 @@ function leave(t) {
   K.stop();
 }
 const K = IKH.create({ D: () => D, pid: () => PID, tab: () => tab, h, uid, dkey, save, toast, go, render: () => render(), app, items: () => histItems(), histList: (a, b) => histList(a, b), streak: () => streak(), chal: () => chalRow(), get N() { return N; }, wake: on => wake(on), gemini: (p, o) => gemini(p, o), consent: f => withAIConsent(f),
+  info: () => { const f = foodDay(), b = D.body.filter(x => x.w).sort((x, y) => x.t - y.t).pop(); return { weight: b ? +b.w : 0, food: f.length ? sumFood(f) : null, pr: Object.entries(D.pr).sort((x, y) => y[1].t - x[1].t).map(([k, v]) => [exName(k).split(' (')[0], v.w, v.r]) }; },
   count: type => { if (cam.on) return; cam.type = type; if (type === 'pushup' && cam.mode === 'ai') cam.mode = 'dist'; go('ai'); } });
 async function start() {
   const ix = await V.getIndex(), me = ix.profiles.find(p => p.id === PID) || {}; PNAME = me.name || ''; PCOL = me.color || COLORS[0];
   const t = location.hash.slice(1); nv = ['nha']; tab = 'nha'; history.replaceState({ i: 0 }, '', '#nha');
   if (t !== 'nha' && isTab(t) && !/^[gp]-/.test(t)) go(t, true);
-  render(); remindLoop(); initNotify(); devInfo(); useVoice(); K.sync(); K.watchSync();
+  render(); remindLoop(); initNotify(); devInfo(); useVoice(); K.motOpen(); K.sync(); K.watchSync();
 }
 function shell(inner) {
   let title = TITLES[tab] || '', sub2 = '', right = '';
@@ -217,7 +219,7 @@ window.addEventListener('popstate', e => {
   if (i == null || nv[i] !== t) { if (!isTab(t)) return; if (i == null) i = nv.length; nv = [...nv.slice(0, i), t]; }
   nv.length = i + 1; if (t === tab) return; leave(t); tab = t; render(); window.scrollTo(0, 0);
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && D) { K.sync(); K.watchSync(); } });
+document.addEventListener('visibilitychange', () => { if (D) K.motVisible(!document.hidden); if (!document.hidden && D) { K.sync(); K.watchSync(); } });
 const bindChips = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b.dataset.v));
 
 // ---------- Tổng kết ----------
@@ -272,7 +274,7 @@ function vSum0() {
   <h2>Gần đây</h2><div class="hl-list">${recent()}</div><button class="btn wide" data-hist="sum" style="margin-top:8px">📅 Tổng kết tuần, tháng, quý, năm</button><button class="btn wide" data-hist="all" style="margin-top:8px">Xem tất cả và xoá lịch sử</button>${binBtn()}`;
 }
 function recent() { return histList(histItems().slice(0, 8)) || '<p class="mut">Chưa có buổi tập nào. Bắt đầu ở ô Vận động.</p>'; }
-function bSum() { bindHist(); bToday(); bSummary(); bindChips('.chips:not(#metc) .chip', v => { sub.sum = v; render(); }); bindChips('#metc .chip', v => { sub.sumM = v; render(); }); }
+function bSum() { bindHist(); bToday(); bindChips('.chips:not(#metc) .chip', v => { sub.sum = v; render(); }); bindChips('#metc .chip', v => { sub.sumM = v; render(); }); }
 
 // ---------- Tổng hợp hằng ngày (chạy trên máy) và Phân tích sâu (Gemini, tuỳ chọn) ----------
 const dayAgo = n => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d.getTime(); };
@@ -302,17 +304,6 @@ function insights() {
   const sk = streak(); if (sk >= 2) add('tap', `Chuỗi ${sk} ngày liên tục có vận động.`);
   personal(add);
   return out;
-}
-function aiPayload() {
-  const p = D.settings.profile, days = [];
-  for (let i = 13; i >= 0; i--) { const a = dayAgo(i), b = a + 864e5, f = sumFood(D.food.filter(x => x.t >= a && x.t < b));
-    days.push({ ngay: dkey(a), rep: repsIn(a, b), buoi_gym: inRange(D.gym, a, b).map(g => ({ ten: g.name, bai: g.ex.map(e => ({ bai: exName(e.id), set: e.sets.filter(s => s.d).map(s => `${s.w}kg×${s.r}`) })) })),
-      km_chay: inRange(D.runs, a, b).reduce((x, r) => x + r.km, 0), kcal: Math.round(f.kcal), dam_g: Math.round(f.p), can_nang: (inRange(D.body, a, b).pop() || {}).w || null }); }
-  const fl = {}; inRange(D.sessions, dayAgo(13), Date.now() + 1).forEach(s => Object.entries(s.faults || {}).forEach(([k, v]) => fl[k] = (fl[k] || 0) + v));
-  const r = planNow();
-  return { tuoi: p.age, gioi_tinh: p.sex, chieu_cao_cm: p.height, can_nang_kg: curWeight(), muc_tieu: PL.GOALS[D.goal.type], can_nang_muc_tieu: D.goal.target || null, pct_mo_muc_tieu: D.goal.targetBF || null,
-    giao_an: (PROGRAMS.find(x => x.id === D.prog.id) || {}).name, muc_tieu_tuan: D.goals, dinh_duong_khuyen_nghi: r && !r.teen ? { kcal: Math.round(r.kcal), dam_g: Math.round(r.protein) } : null,
-    loi_tu_the_14_ngay: fl, ky_luc: Object.fromEntries(Object.entries(D.pr).map(([k, v]) => [exName(k), `${v.w}kg×${v.r}`])), du_lieu_14_ngay: days };
 }
 // Gọi Gemini bằng khoá API của người dùng.
 // Nhanh: việc nhỏ (tính calo) dùng Flash-Lite + suy nghĩ "minimal"; phân tích dùng Flash + suy nghĩ "low" (mặc định Flash suy nghĩ medium/high nên chậm).
@@ -352,24 +343,10 @@ async function gemini(prompt, o = {}) {
 // Hỏi đồng ý một lần trước khi gửi dữ liệu tóm tắt tới Gemini
 function withAIConsent(fn) {
   if (!D.settings.gemKey) { go('set'); toast('Thêm khoá API Gemini trong Cài đặt trước'); return; }
-  if (D.ai?.ok) return fn();
-  confirmDlg('Gửi số liệu tóm tắt (không có tên, ảnh, vị trí) tới Google Gemini để phân tích? Ở gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm.', () => { D.ai = { ...(D.ai || {}), ok: true }; save(); fn(); });
-}
-async function deepAnalyze() {
-  const s = D.settings, out = $('#aiOut'); if (!s.gemKey) { go('set'); toast('Thêm khoá API Gemini trong Cài đặt trước'); return; }
-  out.innerHTML = '<p class="sm mut">⏳ AI đang đọc số liệu… (thường 3–10 giây)</p>';
-  const teen = D.settings.profile.age < 18;
-  const prompt = `Bạn là huấn luyện viên thể hình và dinh dưỡng có chuyên môn, nói tiếng Việt thân thiện, ngắn gọn. Dưới đây là số liệu tập luyện ẩn danh 14 ngày của một người dùng app I-KHOE (JSON).
-Hãy: 1) Nhận xét xu hướng (tập, ăn, cân nặng) so với mục tiêu. 2) Chỉ ra 2–3 điểm tốt và 2–3 điểm cần sửa, có số liệu. 3) Đề xuất cụ thể cho 7 ngày tới (buổi tập, tạ/rep, ăn uống). 4) Cảnh báo an toàn nếu thấy dấu hiệu quá sức.
-Không chẩn đoán bệnh; khuyên đi khám khi có đau hoặc dấu hiệu bất thường.${teen ? ' Người dùng dưới 18 tuổi: không khuyên ăn kiêng hay thâm hụt calo, ưu tiên kỹ thuật và an toàn, có người lớn giám sát.' : ''} Nếu thiếu dữ liệu thì nói rõ. Dùng gạch đầu dòng, tối đa 250 từ.
-Dữ liệu: ${JSON.stringify(aiPayload())}`;
-  try {
-    const text = await gemini(prompt, { onText: t => { out.innerHTML = `<p class="sm mut">Đang viết…</p><div class="sm ai-out">${mdLite(t)}</div>`; } });
-    D.ai = { ...(D.ai || {}), t: Date.now(), text, model: s.gemModel }; save(); showAI();
-  } catch (e) { out.innerHTML = `<p class="sm" style="color:var(--dan)">Không phân tích được: ${h(e.message)}</p>`; }
+  if (D.ai?.ok2) return fn();
+  confirmDlg('Gửi số liệu tóm tắt tới Google Gemini để phân tích? Gồm tuổi, giới tính, cân nặng, buổi tập, RPE, ăn uống, và nếu đã nối đồng hồ thì có bước chân, nhịp tim, giấc ngủ (tắt được trong Bộ nhớ AI). Không gửi tên, ảnh, vị trí hay Ghi chú. Ở gói miễn phí, Google có thể dùng nội dung này để cải thiện sản phẩm và có thể có người đọc.', () => { D.ai = { ...(D.ai || {}), ok: true, ok2: true }; save(); fn(); });
 }
 const mdLite = t => h(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*[\*\-]\s+/gm, '• ');
-function showAI() { const o = $('#aiOut'); if (o && D.ai?.text) o.innerHTML = `<p class="sm mut">Phân tích lúc ${h(fmtT(D.ai.t))}${D.ai.model ? ' · ' + h(D.ai.model) : ''}</p><div class="sm ai-out">${mdLite(D.ai.text)}</div>`; }
 // Ô chỉ số: tên, giá trị, mục tiêu, đơn vị → thanh % và trạng thái màu
 function kpiTile(k, v, t, u, d = 0, over) {
   const pc = t ? v / t * 100 : 0, st = !t ? '' : pc >= 90 && pc <= 110 ? 'ok' : pc > 110 ? (over ? 'bad' : 'ok') : pc >= 60 ? 'mid' : 'low';
@@ -385,11 +362,7 @@ function summaryCard() {
   return `<h2>Tổng kết</h2>
    <div class="ktiles">${tiles}</div>
    <div class="card">${secs || '<p class="mut">Chưa có dữ liệu. Bắt đầu một buổi tập nhé!</p>'}
-   <button class="btn ai wide" id="aiGo" style="margin-top:8px">✨ Phân tích sâu bằng AI (Gemini)</button><div id="aiOut" style="margin-top:8px"></div></div>`;
-}
-function bSummary() {
-  showAI();
-  const b = $('#aiGo'); if (b) b.onclick = () => withAIConsent(deepAnalyze);
+   <button class="btn ai wide" data-go="nx" style="margin-top:8px">AI nhận xét và gợi ý 7 ngày</button></div>`;
 }
 
 // ---------- Cấu hình máy và chế độ nhẹ ----------
@@ -708,12 +681,14 @@ function dayHead(t, its) {
   return `<h3 class="dayh"><span>${near ? `<span class="tag r">${near}</span>` : ''}${WD[new Date(t).getDay()]}, ${dmy(t)}</span>${its ? `<span class="sm mut">${its.length} lần${m ? ' · ' + minTxt(m) : ''}</span>` : ''}</h3>`;
 }
 // all = danh sách đầy đủ (chưa cắt bớt) để cộng tổng từng ngày; không có thì vạch ngăn chỉ ghi ngày
+const RPT = ['run', 'cardio', 'walk']; // các môn chấm RPE cả buổi, chạm vào nhãn để chấm hoặc sửa
+function rpeTag(i, sel) { const v = RP.of(i); return !sel && RPT.includes(i.ty) ? `<button class="rt" data-rk="${h(i.key)}">${v ? 'RPE ' + num(v, 1) : 'Chấm RPE'}</button>` : v ? `<span class="rt">RPE ${num(v, 1)}</span>` : ''; }
 function histList(items, all) {
   const B = histBody(), sel = hist.open ? hist.sel : null, G = {}; let day = '';
   (all || []).forEach(i => (G[dkey(i.t)] = G[dkey(i.t)] || []).push(i));
   return items.map(i => { const k = dkey(i.t), head = k !== day ? dayHead(i.t, G[k]) : ''; day = k; return head + row(i); }).join('');
   function row(i) { const [top, body] = B[i.k](i.x), [n, c] = HT[i.ty];
-    return `<div class="hr ${top ? 'best' : ''}" style="--c:${c}">${sel ? `<input type="checkbox" data-hsel="${h(i.key)}" ${sel.has(i.key) ? 'checked' : ''} aria-label="Chọn">` : ''}<div class="grow">${i.k === 'gym' || i.k === 'home' || i.k === 'runs' ? `<span class="sm" style="font-weight:700">${n} · </span>` : ''}${body}<div class="sm mut">Lúc ${hhmm(i.t)}</div></div>${sel ? '' : `<button class="ib del" data-hdel="${h(i.key)}" aria-label="Xoá mục này">${ICON.bin}</button>`}</div>`; }
+    return `<div class="hr ${top ? 'best' : ''}" style="--c:${c}">${sel ? `<input type="checkbox" data-hsel="${h(i.key)}" ${sel.has(i.key) ? 'checked' : ''} aria-label="Chọn">` : ''}<div class="grow">${i.k === 'gym' || i.k === 'home' || i.k === 'runs' ? `<span class="sm" style="font-weight:700">${n} · </span>` : ''}${body}<div class="sm mut">Lúc ${hhmm(i.t)}${rpeTag(i, sel)}</div></div>${sel ? '' : `<button class="ib del" data-hdel="${h(i.key)}" aria-label="Xoá mục này">${ICON.bin}</button>`}</div>`; }
 }
 const histBlock = (items, f) => items.length ? `<div class="hl-list">${histList(items)}</div><button class="btn wide" data-hist="${f}" style="margin-top:8px">Xem tất cả và xoá lịch sử</button>` : '<div class="card"><p class="mut">Chưa có.</p></div>';
 const histShown = () => histItems().filter(i => !hist.f || i.ty === hist.f);
@@ -795,6 +770,7 @@ function vHist() {
    ${S ? `<div class="selbar"><button class="btn pri wide" id="hdels" ${S.size ? '' : 'disabled'}>Xoá ${S.size} mục đã chọn</button></div>` : ''}`;
 }
 function bindHist() {
+  app.querySelectorAll('[data-rk]').forEach(b => b.onclick = () => { const i = histItems().find(x => x.key === b.dataset.rk); if (i) RP.ask('Chấm RPE', i.x.rpe, v => { i.x.rpe = v; save(); const y = scrollY; render(); window.scrollTo(0, y); }); });
   app.querySelectorAll('[data-bin]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.sel = null; hist.n = 40; go('bin'); });
   if (tab === 'bin') return bBin();
   app.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => { if (cam.on) return toast('Bấm Dừng và lưu trước đã'); hist.view = b.dataset.hist === 'sum' ? 'sum' : 'log'; hist.off = 0; hist.f = ['all', 'sum'].includes(b.dataset.hist) ? '' : b.dataset.hist; hist.sel = null; hist.n = 40; go('lich'); });
@@ -1103,8 +1079,8 @@ function vGym() {
     <h2>Các buổi gần đây</h2><p class="sm mut">Mỗi bài hiện set tốt nhất của buổi đó (1RM ước tính cao nhất), tô màu theo nhóm cơ. 🏆 = set kỷ lục từ trước tới nay.</p>${mgLegend()}${histBlock(histItems(['gym']).slice(0, 8), 'gym')}`; }
   return `<h1>${h(c.name)}</h1>${tabs}<p class="mut sm">Bắt đầu lúc ${h(fmtT(c.t))}. Tích ✓ mỗi set để bật hẹn giờ nghỉ ${D.settings.rest} giây.</p>
    ${(() => { const A = gymBestAll(c); return c.ex.map((e, ei) => { const pb = A[e.id], cb = bestSetOf(e), newPR = cb && (!pb || setScore(cb) > pb.sc); return `<div class="card"><div class="row"><h3 class="grow">${h(exName(e.id))}</h3><button class="ib" data-delex="${ei}" aria-label="Xoá bài">✕</button></div>${e.note ? `<span class="tag">${h(e.note)}</span>` : ''}<p class="sm" style="margin:4px 0">${pb ? `Tốt nhất trước đây: <b class="hl">${h(setTxt(pb.st))}</b>` : '<span class="mut">Chưa có set nào trước đây.</span>'}${cb ? ` · Hôm nay: <b class="hl">${h(setTxt(cb))}</b>${newPR && pb ? ' <span class="tag r">🏆 Kỷ lục mới</span>' : ''}` : ''}</p>
-     <div class="set i"><span>#</span><span>kg</span><span>rep</span><span>✓</span></div>
-     ${e.sets.map((s, si) => `<div class="set ${s.d ? 'done' : ''} ${s === cb ? 'top' : ''}"><span class="i">${si + 1}</span><input inputmode="decimal" data-w="${ei}.${si}" value="${h(s.w)}" aria-label="kg"><input inputmode="numeric" data-r="${ei}.${si}" value="${h(s.r)}" placeholder="${h(s.tgt || '')}" aria-label="rep"><input type="checkbox" data-d="${ei}.${si}" ${s.d ? 'checked' : ''} aria-label="Xong set"></div>`).join('')}
+     <div class="set i"><span>#</span><span>kg</span><span>rep</span><span>RPE</span><span>✓</span></div>
+     ${e.sets.map((s, si) => `<div class="set ${s.d ? 'done' : ''} ${s === cb ? 'top' : ''}"><span class="i">${si + 1}</span><input inputmode="decimal" data-w="${ei}.${si}" value="${h(s.w)}" aria-label="kg"><input inputmode="numeric" data-r="${ei}.${si}" value="${h(s.r)}" placeholder="${h(s.tgt || '')}" aria-label="rep"><button type="button" class="rb" data-rs="${ei}.${si}" ${s.d ? '' : 'disabled'} aria-label="RPE set ${si + 1}${s.rpe ? ': ' + s.rpe : ''}">${s.rpe || '–'}</button><input type="checkbox" data-d="${ei}.${si}" ${s.d ? 'checked' : ''} aria-label="Xong set"></div>`).join('')}
      <button class="btn" data-addset="${ei}">+ Set</button></div>`; }).join(''); })()}
    <div class="row"><select id="addEx" class="grow" aria-label="Thêm bài"><option value="">+ Thêm bài từ thư viện</option>${EX.map(e => `<option value="${e[0]}">${h(e[1])} (${h(e[2])})</option>`).join('')}</select></div>
    <div class="row" style="margin-top:12px"><button class="btn pri grow" id="finish">Kết thúc buổi</button><button class="btn" id="cancel">Huỷ</button></div>`;
@@ -1124,6 +1100,13 @@ function vProg() {
      <button class="btn ${p.id === D.prog.id ? '' : 'pri'}" data-pick="${p.id}">${p.id === D.prog.id ? 'Đang theo giáo án này' : 'Theo giáo án này'}</button></details>`).join('')}`).join('')}`;
 }
 function updatePR(id, w, r) { w = +w; r = +r; if (!w || !r) return false; const e = w * (1 + r / 30); const o = D.pr[id]; if (!o || e > o.e + 0.01) { D.pr[id] = { w, r, e, t: Date.now() }; return true; } return false; }
+// Chấm RPE ngay dưới set vừa xong: chạm một số là xong, không chấm cũng được
+const closeRpe = () => app.querySelectorAll('.rpx').forEach(e => e.remove());
+function openRpe(row, s) {
+  const was = row.nextElementSibling?.classList.contains('rpx'), btn = row.querySelector('.rb'); closeRpe(); btn.disabled = false; if (was) return;
+  const d = document.createElement('div'); d.className = 'rpx'; d.innerHTML = `<p>Set này nặng cỡ nào? <span class="mut">${s.rpe ? RP.SET[s.rpe] : '8 là còn làm thêm được 2 rep, 10 là hết sức'}</span></p>${RP.pad('data-rp', s.rpe)}`; row.after(d);
+  d.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { s.rpe = +b.dataset.rp; btn.textContent = s.rpe; btn.setAttribute('aria-label', 'RPE: ' + s.rpe); save(); closeRpe(); toast(`RPE ${s.rpe}: ${RP.SET[s.rpe].toLowerCase()}`); });
+}
 function bGym() {
   bindHist();
   bindChips('.chips .chip', v => { sub.gym = v; render(); });
@@ -1139,7 +1122,8 @@ function bGym() {
   app.querySelectorAll('[data-w]').forEach(i => i.onchange = () => { const [a, b] = at(i.dataset.w); D.cur.ex[a].sets[b].w = i.value.replace(',', '.'); save(); });
   app.querySelectorAll('[data-r]').forEach(i => i.onchange = () => { const [a, b] = at(i.dataset.r); D.cur.ex[a].sets[b].r = i.value; save(); });
   app.querySelectorAll('[data-d]').forEach(i => i.onchange = () => { const [a, b] = at(i.dataset.d), s = D.cur.ex[a].sets[b]; s.d = i.checked; i.closest('.set').classList.toggle('done', i.checked);
-    if (i.checked) { s.at = Date.now(); if (updatePR(D.cur.ex[a].id, s.w, s.r)) { toast('Kỷ lục mới! ' + exName(D.cur.ex[a].id)); say('Kỷ lục mới'); } startRest(D.settings.rest); } save(); });
+    if (i.checked) { s.at = Date.now(); if (updatePR(D.cur.ex[a].id, s.w, s.r)) { toast('Kỷ lục mới! ' + exName(D.cur.ex[a].id)); say('Kỷ lục mới'); } startRest(D.settings.rest); openRpe(i.closest('.set'), s); } else { delete s.rpe; closeRpe(); const b = i.closest('.set').querySelector('.rb'); b.textContent = '–'; b.disabled = true; } save(); });
+  app.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => { const [x, y] = at(b.dataset.rs); openRpe(b.closest('.set'), D.cur.ex[x].sets[y]); });
   app.querySelectorAll('[data-addset]').forEach(b => b.onclick = () => { const e = D.cur.ex[+b.dataset.addset], l = e.sets[e.sets.length - 1] || {}; e.sets.push({ w: l.w || '', r: l.r || '', tgt: l.tgt, d: false }); save(); render(); });
   app.querySelectorAll('[data-delex]').forEach(b => b.onclick = () => { D.cur.ex.splice(+b.dataset.delex, 1); save(); render(); });
   const ae = $('#addEx'); if (ae) ae.onchange = () => { if (!ae.value) return; D.cur.ex.push({ id: ae.value, note: '', sets: [{ w: lastSet(ae.value)?.w || '', r: '', d: false }] }); save(); render(); };
@@ -1154,7 +1138,7 @@ function restUI() {
   clearInterval(rest.t); const box = $('#restBox'); if (!box) return;
   document.body.classList.toggle('resting', !!rest.end);
   if (!rest.end) { box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="rest" role="timer"><span class="grow">Nghỉ giữa set</span><span class="v" id="rv"></span><button data-r="-15">−15s</button><button data-r="15">+15s</button><button data-r="x">Bỏ</button></div>`;
+  box.innerHTML = `<div class="rest" role="timer"><span class="grow">Nghỉ</span><span class="v" id="rv"></span><button data-r="-15">−15s</button><button data-r="15">+15s</button><button data-r="x">Bỏ</button></div>`;
   const tick = () => { const left = Math.ceil((rest.end - Date.now()) / 1000);
     if (left <= 0) { rest.end = 0; restUI(); beep(880, 300); setTimeout(() => beep(1175, 300), 350); buzz([200, 100, 200]); say('Hết giờ nghỉ. Vào set tiếp theo'); return; }
     if (left === 10 && !rest.warned) { rest.warned = true; beep(660, 120); }
@@ -1184,12 +1168,14 @@ function vRun() {
    <label class="btn wide" style="display:grid;place-items:center;margin-top:8px">Nhập tệp GPX / TCX<input type="file" id="rf" accept=".gpx,.tcx,application/gpx+xml,application/xml,text/xml" hidden></label></div>
   <h2>Lịch sử</h2>${histBlock(histItems(['runs']).slice(0, 12), 'run')}`;
 }
+// Hỏi RPE cả buổi sau khi lưu buổi chạy
+const askRpe = (x, t) => RP.ask(t, x.rpe, v => { x.rpe = v; save(); render(); });
 function bRun() {
   bindHist();
   const mt = $('#mt'); const d = new Date(); mt.value = `${dkey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   $('#rman').onsubmit = e => { e.preventDefault(); const km = +$('#mk').value.replace(',', '.'), mn = +$('#mm').value.replace(',', '.'); if (!(km > 0 && mn > 0)) return toast('Nhập quãng đường và thời gian');
-    D.runs.push({ id: uid(), t: new Date($('#mt').value).getTime() || Date.now(), km, sec: mn * 60, hr: +$('#mh').value || null, kcal: +$('#mc').value || null, src: $('#ms').value }); save(); toast('Đã lưu'); render(); };
-  $('#rf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const r = parseTrack(await f.text()); D.runs.push({ id: uid(), ...r }); save(); toast(`Đã nhập ${num(r.km, 2)} km`); render(); } catch (err) { toast('Không đọc được tệp: ' + err.message); } };
+    const x = { id: uid(), t: new Date($('#mt').value).getTime() || Date.now(), km, sec: mn * 60, hr: +$('#mh').value || null, kcal: +$('#mc').value || null, src: $('#ms').value }; D.runs.push(x); save(); toast('Đã lưu'); render(); askRpe(x, 'Buổi chạy đã lưu'); };
+  $('#rf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const r = parseTrack(await f.text()); const x = { id: uid(), ...r }; D.runs.push(x); save(); toast(`Đã nhập ${num(r.km, 2)} km`); render(); askRpe(x, 'Buổi chạy đã nhập'); } catch (err) { toast('Không đọc được tệp: ' + err.message); } };
   const go = $('#rgo'); if (go) go.onclick = startRun;
   const pz = $('#rpause'); if (pz) pz.onclick = () => { if (run.paused) { run.paused = false; run.last = Date.now(); } else { run.acc = runSec(); run.paused = true; } render(); };
   const st = $('#rstop'); if (st) st.onclick = stopRun;
@@ -1210,8 +1196,8 @@ function startRun() {
 function runHud() { const s = runSec(), km = run.dist / 1000; const a = $('#rk'); if (!a) return; a.textContent = num(km, 2) + ' km'; $('#rt').textContent = fmtDur(s); $('#rp').textContent = pace(s, km); $('#ra').textContent = run.accM ? '±' + Math.round(run.accM) + ' m' : '—'; }
 function stopRun() {
   const s = runSec(); wake(false); navigator.geolocation.clearWatch(run.watch); clearInterval(run.tick); run.on = false;
-  if (run.dist > 50) { D.runs.push({ id: uid(), t: run.t0, km: run.dist / 1000, sec: s, src: 'gps' }); save(); say(`Xong. ${num(run.dist / 1000, 2)} ki lô mét`); toast('Đã lưu buổi chạy'); } else toast('Quãng đường quá ngắn, không lưu');
-  run.dist = 0; run.acc = 0; render();
+  let x = null; if (run.dist > 50) { x = { id: uid(), t: run.t0, km: run.dist / 1000, sec: s, src: 'gps' }; D.runs.push(x); save(); say(`Xong. ${num(run.dist / 1000, 2)} ki lô mét`); toast('Đã lưu buổi chạy'); } else toast('Quãng đường quá ngắn, không lưu');
+  run.dist = 0; run.acc = 0; render(); if (x) askRpe(x, 'Buổi chạy đã lưu');
 }
 function parseTrack(txt) {
   const x = new DOMParser().parseFromString(txt, 'application/xml'); if (x.querySelector('parsererror')) throw new Error('XML lỗi');
@@ -1742,12 +1728,14 @@ function vSet() {
    <div class="grid2" style="margin-top:10px"><button class="btn ai" id="bench">Đo tốc độ AI</button><button class="btn" id="devCp">Sao chép</button>${N ? '<button class="btn" id="appSet" style="grid-column:1/-1">Mở cài đặt pin và thông báo của app</button>' : ''}</div>
    <p class="sm mut" id="benchO">Đo khoảng 10–30 giây, dùng hình vẽ sẵn, không mở camera.</p>
    ${N ? '<p class="sm mut">Máy OPPO hay tắt app chạy nền để tiết kiệm pin. Nếu lời nhắc tập không báo: bấm nút trên, vào mục sử dụng pin và cho phép hoạt động nền (background activity).</p>' : ''}</div>
+  <h2>Màn chính và AI</h2>
+  <div class="card"><button class="btn wide" data-go="cau">Câu truyền động lực</button><button class="btn wide" data-go="nho" style="margin-top:10px">Lời dặn và bộ nhớ AI</button></div>
   <h2>Trợ lý AI (tuỳ chọn)</h2>
-  <div class="card"><p class="sm">Bản tổng hợp hằng ngày ở trang Thống kê luôn chạy trên máy, không cần mạng. Nút "Phân tích sâu" dùng Google Gemini (gói miễn phí) với khoá API của chính bạn.</p>
+  <div class="card"><p class="sm">Bản tổng hợp hằng ngày ở trang Thống kê luôn chạy trên máy, không cần mạng. Mục "AI nhận xét" dùng Google Gemini (gói miễn phí) với khoá API của chính bạn.</p>
    <ol class="sm"><li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>, đăng nhập Google, bấm "Create API key".</li><li>Sao chép khoá, dán vào ô dưới, bấm "Lưu và kiểm tra".</li></ol>
    <form id="gk" class="row"><input id="gkey" type="password" class="grow" placeholder="${s.gemKey ? 'Đã lưu khoá (dán khoá mới để thay)' : 'Khoá API Gemini'}" autocomplete="off" aria-label="Khoá API Gemini"><button class="btn pri">Lưu và kiểm tra</button></form>
    <p class="sm mut" id="gkst">${s.gemKey ? 'Đã có khoá' + (s.gemModel ? ' · phân tích: ' + h(s.gemModel) + (s.gemLite ? ' · tính nhanh: ' + h(s.gemLite) : '') : '') : 'Chưa có khoá.'}</p>${s.gemKey ? '<button class="btn" id="gdel">Xoá khoá</button>' : ''}
-   <p class="note">Khi bấm "Phân tích sâu", app chỉ gửi số liệu tóm tắt (tuổi, giới tính, cân nặng, mục tiêu, số rep, buổi tập, calo…), không gửi tên, ảnh hay vị trí. Theo <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">điều khoản Gemini API</a>, nội dung gửi qua gói miễn phí có thể được Google dùng để cải thiện sản phẩm và có thể được người xem xét. Khoá được lưu mã hoá trên máy.</p></div>
+   <p class="note">Khi bạn bấm nút AI, app gửi số liệu tóm tắt (tuổi, giới tính, cân nặng, buổi tập, RPE, calo, và bước chân, nhịp tim, giấc ngủ nếu đã nối đồng hồ), không gửi tên, ảnh, vị trí hay Ghi chú. Theo <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">điều khoản Gemini API</a>, nội dung gửi qua gói miễn phí có thể được Google dùng để cải thiện sản phẩm và có thể được người xem xét. Khoá được lưu mã hoá trên máy.</p></div>
   <h2>Sao lưu và chuyển sang máy mới</h2>
   <div class="card"><p class="sm">Tạo tệp sao lưu cho hồ sơ <b>${h(ix)}</b>, mã hoá AES-256-GCM bằng mật khẩu riêng (tối thiểu 10 ký tự). Trên máy mới: cài I-KHOE, tạo hồ sơ, rồi nhập tệp và mật khẩu. Không ai đọc được tệp nếu không có mật khẩu.</p>
    <form id="ex" class="row"><input id="xp" type="password" minlength="10" required placeholder="Mật khẩu sao lưu" aria-label="Mật khẩu sao lưu" class="grow" autocomplete="new-password"><button class="btn pri">Tạo tệp</button></form>
@@ -1835,7 +1823,7 @@ function bSet() {
     try { const m = await geminiModels(k); s.gemKey = k; s.gemModel = m.main; s.gemLite = m.lite; await saveNow(); $('#gkey').value = ''; lbl('#gkst', 'Khoá dùng được · phân tích: ' + m.main + (m.lite ? ' · tính nhanh: ' + m.lite : '')); }
     catch (err) { lbl('#gkst', 'Không dùng được khoá: ' + err.message); } };
   const gd = $('#gdel'); if (gd) gd.onclick = () => { s.gemKey = ''; s.gemModel = ''; s.gemLite = undefined; save(); render(); };
-  $('#ex').onsubmit = async e => { e.preventDefault(); const txt = await V.exportBackup({ ...D, settings: { ...D.settings, gemKey: '', voiceFrom: '' }, _voice: await V.allVoice(PID) }, $('#xp').value); $('#xp').value = '';
+  $('#ex').onsubmit = async e => { e.preventDefault(); const txt = await V.exportBackup({ ...D, settings: { ...D.settings, gemKey: '', voiceFrom: '' }, _voice: await V.allVoice(PID), _quote: await V.allQuotes(PID) }, $('#xp').value); $('#xp').value = '';
     const name = `ikhoe-saoluu-${dkey(Date.now())}.json`; let dl = false;
     let where = ''; if (N) { try { where = (await N.saveFile({ name, text: txt })).path; dl = true; } catch (e) { toast(e.message); } }
     else try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; document.body.append(a); a.click(); a.remove(); dl = !inFrame; } catch {}
@@ -1843,9 +1831,10 @@ function bSet() {
     if ($('#cpy')) $('#cpy').onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Đã sao chép'), () => toast('Không sao chép được')); };
   $('#im').onsubmit = async e => { e.preventDefault(); try { const f = $('#if').files[0]; const txt = f ? await f.text() : $('#it').value.trim(); const obj = await V.importBackup(txt, $('#ip').value);
       confirmDlg(`Khôi phục sẽ thay dữ liệu hồ sơ "${PNAME}" bằng bản sao lưu (${obj.sessions?.length || 0} buổi đếm, ${obj.gym?.length || 0} buổi gym, ${obj.runs?.length || 0} buổi chạy). Tiếp tục?`, async () => {
-        const vo = obj._voice || {}; delete obj._voice; D = merge(obj); D.settings.voiceFrom = '';
+        const vo = obj._voice || {}, qo = obj._quote || {}; delete obj._voice; delete obj._quote; D = merge(obj); D.settings.voiceFrom = '';
         if (Object.keys(vo).length) { await V.clearVoice(PID); for (const [k, r] of Object.entries(vo)) await V.putVoice(PID, k, r); D.settings.voiceFrom = PID; }
-        await saveNow(); await useVoice(); toast('Đã khôi phục'); render(); }); }
+        await V.clearQuotes(PID); for (const [k, r] of Object.entries(qo)) await V.putQuote(PID, k, r);
+        await saveNow(); K.motOpen(); await useVoice(); toast('Đã khôi phục'); render(); }); }
     catch { toast('Sai mật khẩu hoặc tệp hỏng'); } };
   $('#wipe').onclick = () => confirmDlg('Xoá vĩnh viễn dữ liệu của MỌI hồ sơ trên máy này? Không thể hoàn tác.', async () => { await V.wipeAll(); D = null; PID = null; lockScreen(); });
 }

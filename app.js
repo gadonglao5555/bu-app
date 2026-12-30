@@ -219,7 +219,7 @@ window.addEventListener('popstate', e => {
   if (i == null || nv[i] !== t) { if (!isTab(t)) return; if (i == null) i = nv.length; nv = [...nv.slice(0, i), t]; }
   nv.length = i + 1; if (t === tab) return; leave(t); tab = t; render(); window.scrollTo(0, 0);
 });
-document.addEventListener('visibilitychange', () => { if (D) K.motVisible(!document.hidden); if (!document.hidden && D) { K.sync(); K.watchSync(); } });
+document.addEventListener('visibilitychange', () => { if (D) K.motVisible(!document.hidden); if (!document.hidden && D) { if (K.newDay()) render(); K.sync(); K.watchSync(); } });
 const bindChips = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b.dataset.v));
 
 // ---------- Tổng kết ----------

@@ -8,6 +8,9 @@ const svg=(vb,s,c='')=>`<svg class="${c}" viewBox="${vb}" aria-hidden="true" fil
 /* ---------- Hình vẽ ---------- */
 const petals=(n,rx,ry,off,col,op)=>Array.from({length:n},(_,i)=>`<ellipse cx="50" cy="${50-off}" rx="${rx}" ry="${ry}" transform="rotate(${i*360/n} 50 50)" fill="${col}" opacity="${op}"/>`).join('');
 const lotus=petals(8,11,20,19,'#f08aa0',.55)+petals(8,7,13,12,'#fff',.5)+'<circle cx="50" cy="50" r="7" fill="#12704a"/>';
+const face=(x,y,on)=>on?`<g stroke="#0b3d28" stroke-width="2.6" stroke-linecap="round"><path d="M${x-5} ${y-3}v.1M${x+5} ${y-3}v.1" stroke-width="4"/><path d="M${x-5} ${y+3}q5 5.5 10 0"/></g>`:`<g stroke="#0b3d28" stroke-width="2.200" stroke-linecap="round"><path d="M${x-7.5} ${y-2}q2.500 2.500 5 0M${x+2.5} ${y-2}q2.500 2.500 5 0M${x-2} ${y+5}h4"/></g>`;
+const lotusDay=on=>petals(8,11,20,21,on?'#c92f5c':'#f08aa0',on?.8:.55)+petals(8,8,15,15,on?'#ffd9e2':'#fff',on?.95:.6)+`<circle cx="50" cy="50" r="14" fill="#fff"/>`+face(50,50,on);
+const bellDay=on=>`<ellipse cx="50" cy="90" rx="31" ry="4" fill="#0b3d28" opacity=".2"/><path d="M34 46 32 27q0-13 18-13t18 13l-2 19" stroke="#0b3d28" stroke-width="9" stroke-linecap="round"/><circle cx="50" cy="61" r="28" fill="#12704a"/><path d="M50 33a28 28 0 0 1 0 56 33 33 0 0 0 0-56Z" fill="#0b3d28"/><circle cx="49" cy="61" r="16" fill="${on?'#ffb3c5':'#fff'}"/>`+face(49,61,on);
 const ART={
 breath:lotus,
 move:'<ellipse cx="50" cy="88" rx="31" ry="4" fill="#0b3d28" opacity=".22"/><path d="M34 46 32 27q0-13 18-13t18 13l-2 19" stroke="#0b3d28" stroke-width="9" stroke-linecap="round"/><circle cx="50" cy="61" r="27" fill="#12704a"/><path d="M50 34a27 27 0 0 1 0 54 32 32 0 0 0 0-54Z" fill="#0b3d28"/><circle cx="46" cy="61" r="13" fill="#ffcbd5"/>',
@@ -193,6 +196,13 @@ export function create(c) {
 
   /* ---------- Màn hình ---------- */
   const tile = (go, cls, pic, t, s, at = 'data-go') => `<button class="tile ${cls}" ${at}="${go}">${pic}<b>${t}</b><span>${s}</span></button>`;
+  // Ô Thở và Vận động: hôm nay chưa làm thì mờ và nhắm mắt, làm rồi thì rực rỡ và mỉm cười
+  const dayTile = (go, cls, art, t, idle, done) => tile(go, `${cls} ${done ? 'lit' : 'off'}`, svg('0 0 100 100', art(!!done), 'art') + (done ? `<i class="tk">${ico('ok')}</i>` : ''), t, done || idle);
+  let shown = ''; const newDay = () => c.tab() === 'nha' && shown !== c.dkey(Date.now()); // mở lại app sang ngày mới thì vẽ lại
+  const today = () => {
+    const L = dayItems(c.dkey(Date.now())), B = L.filter(i => i.ty === 'breath' || i.ty === 'med'), M = L.filter(i => !CALM.includes(i.ty)), m = B.reduce((a, i) => a + amount(i)[1], 0);
+    return { b: B.length ? (m >= 1 ? `${nf(Math.round(m))} phút hôm nay` : 'Đã thở hôm nay') : '', m: M.length ? `${M.length} buổi hôm nay` : '' };
+  };
   const ring = (p, k = 'art') => svg('0 0 100 100', `<circle cx="50" cy="50" r="36" stroke="#fff" stroke-opacity=".22" stroke-width="12"/><circle cx="50" cy="50" r="36" stroke="#ffcbd5" stroke-width="12" stroke-linecap="round" pathLength="100" stroke-dasharray="${p} 100" ${p ? '' : 'stroke-opacity="0"'} transform="rotate(-90 50 50)"/><text x="50" y="58" text-anchor="middle" font-size="23" font-weight="800" fill="#fff" font-family="inherit">${p}%</text>`, k);
   const hello = () => { const x = new Date().getHours(); return x < 11 ? 'Chào buổi sáng' : x < 14 ? 'Chào buổi trưa' : x < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'; };
   const date = () => { const s = new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
@@ -234,7 +244,8 @@ ${a && !old ? '' : `<button class="btn ai wide" id="scGoAi" style="margin-top:12
     },
     nha() {
       const L = goals(), left = L.filter(x => x.done < x.g.v).length, D = c.D(), nt = (D.notes || []).length;
-      return `<div class="grid">${MQ.card()}${tile('hom', 'ta', ring(pct(L)), 'Hôm nay', !L.length ? 'Đặt mục tiêu' : left ? `Còn ${left} mục tiêu` : 'Đã xong mục tiêu')}${tile('tho', 'tb', art('breath'), 'Thở', 'Bài thở và thiền')}${tile('vd', 'tc', art('move'), 'Vận động', 'Đếm rep, gym, chạy')}${tile('body', 'td', art('body'), 'Chỉ số cơ thể', 'Cân nặng, vòng đo')}${tile('food', 'te', art('food'), 'Dinh dưỡng', 'Sổ ăn, calo, đạm')}${tile('note', 'tf', art('note'), 'Ghi chú', nt ? `${nt} ghi chú` : 'Điều quan trọng')}</div>`;
+      const T = today(); shown = c.dkey(Date.now());
+      return `<div class="grid">${MQ.card()}${tile('hom', 'ta', ring(pct(L)), 'Hôm nay', !L.length ? 'Đặt mục tiêu' : left ? `Còn ${left} mục tiêu` : 'Đã xong mục tiêu')}${dayTile('tho', 'tb', lotusDay, 'Thở', 'Hôm nay chưa thở', T.b)}${dayTile('vd', 'tc', bellDay, 'Vận động', 'Hôm nay chưa tập', T.m)}${tile('body', 'td', art('body'), 'Chỉ số cơ thể', 'Cân nặng, vòng đo')}${tile('food', 'te', art('food'), 'Dinh dưỡng', 'Sổ ăn, calo, đạm')}${tile('note', 'tf', art('note'), 'Ghi chú', nt ? `${nt} ghi chú` : 'Điều quan trọng')}</div>`;
     },
     hom() {
       const L = goals(), p = pct(L), n = L.filter(x => x.done >= x.g.v).length, [why, sug] = plan(), m = IK().goals.find(g => g.main), sk = c.streak();
@@ -383,5 +394,5 @@ ${a === 'run' ? '<label class="f">Thời gian chạy (phút, có thể bỏ tr�
     on('#ho', () => { if (!R.on) return; if (R.ph.l === 'Nín thở') next(); else phase('Nín thở', 1e9, 0); });
     on('#en', finish);
   }
-  return { motOpen: () => MQ.open(), motVisible: v => MQ.visible(v), watchCard: () => WA.card(), watchSync: () => WA.sync(), has, view, bind, head, route, stop, sync, parseXi, merge, hello, date, ico };
+  return { motOpen: () => MQ.open(), motVisible: v => MQ.visible(v), watchCard: () => WA.card(), watchSync: () => WA.sync(), has, view, bind, head, route, stop, newDay, sync, parseXi, merge, hello, date, ico };
 }

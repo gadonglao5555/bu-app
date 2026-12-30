@@ -64,8 +64,17 @@ export async function voiceIds(pid) { const p = vk(pid, ''); return (await keysO
 export async function allVoice(pid) { const o = {}; for (const id of await voiceIds(pid)) { try { o[id] = await decObj(await get(vk(pid, id))); } catch {} } return o; }
 export async function clearVoice(pid) { for (const id of await voiceIds(pid)) await delVoice(pid, id); }
 
+// Câu truyền động lực dạng ghi âm: tiền tố riêng để không lẫn với giọng đếm rep
+const qk = (pid, id) => `quote:${pid}:${id}`;
+export async function putQuote(pid, id, rec) { await put(qk(pid, id), await encObj(rec)); }
+export async function getQuote(pid, id) { return decObj(await get(qk(pid, id))); }
+export async function delQuote(pid, id) { await del(qk(pid, id)); }
+export async function quoteIds(pid) { const p = qk(pid, ''); return (await keysOf(p)).map(k => k.slice(p.length)); }
+export async function allQuotes(pid) { const o = {}; for (const id of await quoteIds(pid)) { try { o[id] = await getQuote(pid, id); } catch {} } return o; }
+export async function clearQuotes(pid) { for (const id of await quoteIds(pid)) await delQuote(pid, id); }
+
 export async function deleteProfile(id) {
-  await del('vault:' + id); await clearVoice(id); const ix = await getIndex();
+  await del('vault:' + id); await clearVoice(id); await clearQuotes(id); const ix = await getIndex();
   ix.profiles = ix.profiles.filter(p => p.id !== id); if (ix.last === id) ix.last = ix.profiles[0]?.id || null; await setIndex(ix);
 }
 
@@ -94,6 +103,6 @@ export async function importBackup(text, pass) {
 }
 export async function wipeAll() {
   const ix = await getIndex(); for (const p of ix.profiles) await del('vault:' + p.id);
-  for (const k of await keysOf('voice:')) await del(k);
+  for (const k of [...await keysOf('voice:'), ...await keysOf('quote:')]) await del(k);
   await del('index'); await dropLegacy();
 }

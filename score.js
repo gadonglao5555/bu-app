@@ -31,8 +31,8 @@ export function rate(i) {
   return o;
 }
 
-const at = (t, n = 0) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d.getTime(); };
-function sum(items, a, b) {
+export const at = (t, n = 0) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d.getTime(); };
+export function sum(items, a, b) {
   const s = { min: 0, aer: 0, vig: 0, str: 0, reps: 0, light: 0, est: false, n: 0 };
   for (const i of items) {
     if (i.t < a || i.t >= b) continue; const r = rate(i); s.n++;
@@ -74,7 +74,7 @@ function note(day, [d, a, s], kid, now) {
 export const sig = r => [r.total, r.day.n, Math.round(r.day.min), ...r.parts.map(p => Math.round(p.v))].join('|');
 /** Lời nhắc gửi cho AI: chỉ số liệu tóm tắt, không tên, không ảnh, không vị trí, không tên việc tự đặt. */
 export function prompt(r, acts, { age, sex }, today) {
-  return `Bạn là huấn luyện viên vận động, nói tiếng Việt thân thiện. Điểm vận động của một ngày đã được tính sẵn theo mốc của WHO và Physical Activity Guidelines for Americans; KHÔNG chấm lại, KHÔNG đổi điểm, KHÔNG bịa số liệu.
+  return `Bạn là huấn luyện viên vận động, nói tiếng Việt thân thiện. Điểm vận động của một ngày đã được tính sẵn theo mốc của WHO và Physical Activity Guidelines for Americans; KHÔNG chấm lại, KHÔNG đổi điểm, KHÔNG bịa số liệu. KHÔNG viết con số nào, cả chữ số lẫn số viết bằng chữ; app đã hiện số bên cạnh.
 Viết đúng 2 câu ngắn, tối đa 45 từ, không chào, không gạch đầu dòng: câu 1 nhận xét điều làm tốt hoặc còn thiếu, câu 2 gợi ý một việc cụ thể cho ${today ? 'phần còn lại của hôm nay hoặc ngày mai' : 'ngày kế tiếp'}. Không chẩn đoán bệnh. Nếu hôm đó đã tập nặng thì ưu tiên nghỉ và vận động nhẹ.${r.kid ? ' Người này dưới 18 tuổi: ưu tiên vui, an toàn, không nói về cân nặng hay ăn kiêng.' : ''}
 Dữ liệu: ${JSON.stringify({ tuoi: age, gioi_tinh: sex, diem: r.total, thang: 10, muc: r.level, thanh_phan: r.parts.map(p => ({ ten: p.n, diem: p.p, toi_da: p.max, dat: Math.round(p.v), moc: Math.round(p.t), don_vi: p.u })), bai_trong_ngay: acts, phut_nhe_khong_tinh: Math.round(r.day.light) })}`;
 }
